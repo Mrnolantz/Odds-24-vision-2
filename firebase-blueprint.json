@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated user profile, favorite teams, language preference, and prediction totals.",
+      "description": "Authenticated user profile, favorite teams, language preference, and slip activity counts.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID owning this profile." },
@@ -11,79 +11,128 @@
         "favoriteTeams": { "type": "array", "description": "Pinned favorite club names (max 20)." },
         "bio": { "type": "string", "description": "Short user bio (max 240 chars)." },
         "language": { "type": "string", "enum": ["EN", "SW"], "description": "Preferred UI language." },
-        "points": { "type": "integer", "description": "Accumulated prediction points." },
-        "predictionsCount": { "type": "integer", "description": "Total submitted match predictions." },
+        "points": { "type": "integer", "description": "Community points." },
+        "predictionsCount": { "type": "integer", "description": "Total slips posted." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
       },
       "required": ["userId", "displayName", "favoriteTeam", "favoriteTeams", "language", "points", "predictionsCount", "createdAt", "updatedAt"]
     },
-    "UserPrediction": {
-      "title": "UserPrediction",
-      "description": "A user's personal match prediction scoped under users/{userId}/predictions.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
-        "matchId": { "type": "integer", "description": "Match numeric identifier." },
-        "league": { "type": "string", "description": "League name." },
-        "homeTeam": { "type": "string", "description": "Home club name." },
-        "awayTeam": { "type": "string", "description": "Away club name." },
-        "pick": { "type": "string", "enum": ["HOME", "DRAW", "AWAY"], "description": "Predicted 1X2 outcome." },
-        "predictedHomeScore": { "type": "integer", "description": "Predicted home goals (0-20)." },
-        "predictedAwayScore": { "type": "integer", "description": "Predicted away goals (0-20)." },
-        "status": { "type": "string", "enum": ["PENDING", "WON", "LOST"], "description": "Settlement status." },
-        "pointsAwarded": { "type": "integer", "description": "Points awarded when settled." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
-      },
-      "required": ["userId", "matchId", "league", "homeTeam", "awayTeam", "pick", "predictedHomeScore", "predictedAwayScore", "status", "pointsAwarded", "createdAt", "updatedAt"]
-    },
-    "CommunityPost": {
-      "title": "CommunityPost",
-      "description": "Public matchday post shared in the ODDS 24 Club Hub.",
+    "BettingSlip": {
+      "title": "BettingSlip",
+      "description": "A user-posted betting slip (mkeka) shared on the public feed or inside a betting group.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Author Firebase Auth UID." },
-        "authorName": { "type": "string", "description": "Author display name." },
-        "authorHandle": { "type": "string", "description": "Author handle." },
-        "authorRole": { "type": "string", "enum": ["USER", "ADMIN"], "description": "Display role badge." },
-        "content": { "type": "string", "description": "Post text (1-500 chars)." },
-        "leagueTag": { "type": "string", "description": "League/category tag." },
+        "authorName": { "type": "string", "description": "Author display name (1-60 chars)." },
+        "authorHandle": { "type": "string", "description": "Author handle (1-40 chars)." },
+        "groupId": { "type": "string", "description": "Parent group ID, or empty string for public feed." },
+        "groupName": { "type": "string", "description": "Denormalized group name (0-80 chars)." },
+        "title": { "type": "string", "description": "Mkeka title (1-100 chars)." },
+        "bookieCode": { "type": "string", "description": "Optional booking code (0-60 chars)." },
+        "bookieName": { "type": "string", "description": "Optional sportsbook name (0-40 chars)." },
+        "totalOdds": { "type": "string", "description": "Optional total odds label (0-20 chars)." },
+        "note": { "type": "string", "description": "Optional commentary or analysis (0-600 chars)." },
+        "picks": { "type": "array", "description": "List of match selections in this mkeka (max 25 strings)." },
+        "status": { "type": "string", "enum": ["PENDING", "WON", "LOST"], "description": "Slip outcome status." },
         "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
-        "likedByUserIds": { "type": "array", "description": "UIDs who liked this post (max 200)." },
+        "likedByUserIds": { "type": "array", "description": "UIDs who liked this slip (max 200)." },
         "commentsCount": { "type": "integer", "description": "Denormalized comments counter." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "authorName", "authorHandle", "groupId", "groupName", "title", "bookieCode", "bookieName", "totalOdds", "note", "picks", "status", "visibility", "likedByUserIds", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "SlipComment": {
+      "title": "SlipComment",
+      "description": "Comment on a betting slip (mkeka).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Comment author UID." },
+        "authorName": { "type": "string", "description": "Author display name (1-60 chars)." },
+        "content": { "type": "string", "description": "Comment text (1-300 chars)." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "authorName", "content", "visibility", "createdAt"]
+    },
+    "BettingGroup": {
+      "title": "BettingGroup",
+      "description": "A community betting group where members post mikeka and chat about matches.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "name": { "type": "string", "description": "Group name (1-60 chars)." },
+        "description": { "type": "string", "description": "Group description (0-300 chars)." },
+        "category": { "type": "string", "description": "Group focus category (1-40 chars)." },
+        "memberUids": { "type": "array", "description": "UIDs of joined members (max 200)." },
+        "membersCount": { "type": "integer", "description": "Number of members in the group." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["creatorId", "name", "description", "category", "memberUids", "membersCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Real-time chat message inside a betting group.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "description": "Parent group ID." },
+        "userId": { "type": "string", "description": "Sender Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Sender display name (1-60 chars)." },
+        "text": { "type": "string", "description": "Message body (1-500 chars)." },
+        "slipRefId": { "type": "string", "description": "Optional referenced slip ID (0-128 chars)." },
+        "slipRefTitle": { "type": "string", "description": "Optional referenced slip title (0-100 chars)." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["groupId", "userId", "authorName", "text", "slipRefId", "slipRefTitle", "visibility", "createdAt"]
+    },
+    "LoungeMessage": {
+      "title": "LoungeMessage",
+      "description": "Real-time chat message in the general community lounge (Ukumbi Mkuu).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Sender Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Sender display name (1-60 chars)." },
+        "text": { "type": "string", "description": "Message body (1-500 chars)." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "authorName", "text", "visibility", "createdAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Legacy community hub post collection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["USER", "ADMIN"] },
+        "content": { "type": "string" },
+        "leagueTag": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "likedByUserIds": { "type": "array" },
+        "commentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "authorName", "authorHandle", "authorRole", "content", "leagueTag", "visibility", "likedByUserIds", "commentsCount", "createdAt", "updatedAt"]
     },
     "PostComment": {
       "title": "PostComment",
-      "description": "Comment on a public community post.",
+      "description": "Legacy comment on a community post.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Comment author UID." },
-        "authorName": { "type": "string", "description": "Author display name." },
-        "content": { "type": "string", "description": "Comment text (1-300 chars)." },
-        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "content": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "authorName", "content", "visibility", "createdAt"]
-    },
-    "LeaderboardEntry": {
-      "title": "LeaderboardEntry",
-      "description": "Public non-PII predictor ranking entry.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string", "description": "Predictor UID." },
-        "displayName": { "type": "string", "description": "Public display name." },
-        "favoriteTeam": { "type": "string", "description": "Favorite team." },
-        "points": { "type": "integer", "description": "Total prediction points." },
-        "predictionsCount": { "type": "integer", "description": "Total predictions submitted." },
-        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
-      },
-      "required": ["userId", "displayName", "favoriteTeam", "points", "predictionsCount", "visibility", "updatedAt"]
     }
   },
   "firestore": {
@@ -93,23 +142,35 @@
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user profile, favorite teams, language, and prediction counters."
+      "description": "Private user profile, favorite teams, language, and activity counters."
     },
-    "/users/{userId}/predictions/{predictionId}": {
-      "schema": { "$ref": "#/entities/UserPrediction" },
-      "description": "User-scoped match score predictions."
+    "/slips/{slipId}": {
+      "schema": { "$ref": "#/entities/BettingSlip" },
+      "description": "Shared mikeka (betting slips) across the public feed and betting groups."
+    },
+    "/slips/{slipId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/SlipComment" },
+      "description": "Comments discussing a specific mkeka."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/BettingGroup" },
+      "description": "Betting groups created by users for mikeka sharing and chat."
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "Real-time group chat messages."
+    },
+    "/loungeMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/LoungeMessage" },
+      "description": "General community chat messages (Ukumbi Mkuu)."
     },
     "/posts/{postId}": {
       "schema": { "$ref": "#/entities/CommunityPost" },
-      "description": "Public community hub posts synced in real time."
+      "description": "Legacy community posts collection."
     },
     "/posts/{postId}/comments/{commentId}": {
       "schema": { "$ref": "#/entities/PostComment" },
-      "description": "Public replies attached to a community post."
-    },
-    "/leaderboard/{userId}": {
-      "schema": { "$ref": "#/entities/LeaderboardEntry" },
-      "description": "Public non-PII leaderboard entries for predictors."
+      "description": "Legacy community post comments."
     }
   }
 }

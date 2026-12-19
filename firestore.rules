@@ -55,19 +55,68 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
-    function isValidUserPrediction(data, ownerUid) {
-      return data.userId == ownerUid &&
-             data.matchId is int && data.matchId >= 1 &&
-             data.league is string && data.league.size() >= 1 && data.league.size() <= 80 &&
-             data.homeTeam is string && data.homeTeam.size() >= 1 && data.homeTeam.size() <= 80 &&
-             data.awayTeam is string && data.awayTeam.size() >= 1 && data.awayTeam.size() <= 80 &&
-             data.pick in ['HOME', 'DRAW', 'AWAY'] &&
-             data.predictedHomeScore is int && data.predictedHomeScore >= 0 && data.predictedHomeScore <= 20 &&
-             data.predictedAwayScore is int && data.predictedAwayScore >= 0 && data.predictedAwayScore <= 20 &&
+    function isValidSlip(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.groupId is string && data.groupId.size() <= 128 &&
+             (data.groupId == '' || isValidId(data.groupId)) &&
+             data.groupName is string && data.groupName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.bookieCode is string && data.bookieCode.size() <= 60 &&
+             data.bookieName is string && data.bookieName.size() <= 40 &&
+             data.totalOdds is string && data.totalOdds.size() <= 20 &&
+             data.note is string && data.note.size() <= 600 &&
+             data.picks is list && data.picks.size() <= 25 &&
+             (data.picks.size() == 0 || data.picks[0] is string) &&
              data.status in ['PENDING', 'WON', 'LOST'] &&
-             data.pointsAwarded is int && data.pointsAwarded >= 0 && data.pointsAwarded <= 50 &&
+             data.visibility == 'PUBLIC' &&
+             data.likedByUserIds is list && data.likedByUserIds.size() <= 200 &&
+             (data.likedByUserIds.size() == 0 || data.likedByUserIds[0] is string) &&
+             data.commentsCount is int && data.commentsCount >= 0 && data.commentsCount <= 10000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSlipComment(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 300 &&
+             data.visibility == 'PUBLIC' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGroup(data) {
+      return data.creatorId is string && isValidId(data.creatorId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.description is string && data.description.size() <= 300 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.memberUids is list && data.memberUids.size() <= 200 &&
+             (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
+             data.membersCount is int && data.membersCount >= 0 && data.membersCount <= 200 &&
+             data.membersCount == data.memberUids.size() &&
+             data.visibility == 'PUBLIC' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGroupMessage(data, expectedGroupId) {
+      return data.groupId == expectedGroupId &&
+             data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.slipRefId is string && data.slipRefId.size() <= 128 &&
+             data.slipRefTitle is string && data.slipRefTitle.size() <= 100 &&
+             data.visibility == 'PUBLIC' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLoungeMessage(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.visibility == 'PUBLIC' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     function isValidPost(data) {
@@ -91,16 +140,6 @@ service cloud.firestore {
              data.content is string && data.content.size() >= 1 && data.content.size() <= 300 &&
              data.visibility == 'PUBLIC' &&
              data.createdAt is timestamp && data.createdAt <= request.time;
-    }
-
-    function isValidLeaderboardEntry(data, ownerUid) {
-      return data.userId == ownerUid &&
-             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
-             data.favoriteTeam is string && data.favoriteTeam.size() >= 1 && data.favoriteTeam.size() <= 60 &&
-             data.points is int && data.points >= 0 && data.points <= 100000 &&
-             data.predictionsCount is int && data.predictionsCount >= 0 && data.predictionsCount <= 10000 &&
-             data.visibility == 'PUBLIC' &&
-             data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
     // --- Admin Registry (Server-managed) ---
@@ -133,43 +172,167 @@ service cloud.firestore {
                        );
 
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
 
-      // --- User-Scoped Match Predictions ---
-      match /predictions/{predictionId} {
-        allow get: if isValidId(userId) && isValidId(predictionId) && (isOwner(userId) || isAdmin());
-        allow list: if isOwner(userId);
+    // --- Betting Slips (Mikeka) ---
+    match /slips/{slipId} {
+      allow get: if isValidId(slipId) && isSignedIn() && (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
 
-        allow create: if isValidId(userId) &&
-                         isValidId(predictionId) &&
-                         isOwner(userId) &&
-                         incoming().keys().hasAll(['userId', 'matchId', 'league', 'homeTeam', 'awayTeam', 'pick', 'predictedHomeScore', 'predictedAwayScore', 'status', 'pointsAwarded', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'matchId', 'league', 'homeTeam', 'awayTeam', 'pick', 'predictedHomeScore', 'predictedAwayScore', 'status', 'pointsAwarded', 'createdAt', 'updatedAt']) &&
-                         incoming().status == 'PENDING' &&
-                         incoming().pointsAwarded == 0 &&
-                         isValidUserPrediction(incoming(), userId);
+      allow create: if isValidId(slipId) &&
+                       isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().commentsCount == 0 &&
+                       incoming().likedByUserIds.size() == 0 &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'authorHandle', 'groupId', 'groupName', 'title', 'bookieCode', 'bookieName', 'totalOdds', 'note', 'picks', 'status', 'visibility', 'likedByUserIds', 'commentsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'authorHandle', 'groupId', 'groupName', 'title', 'bookieCode', 'bookieName', 'totalOdds', 'note', 'picks', 'status', 'visibility', 'likedByUserIds', 'commentsCount', 'createdAt', 'updatedAt']) &&
+                       isValidSlip(incoming()) &&
+                       (incoming().groupId == '' || exists(/databases/$(database)/documents/groups/$(incoming().groupId)));
 
-        allow update: if isValidId(userId) &&
-                         isValidId(predictionId) &&
-                         isValidUserPrediction(incoming(), existing().userId) &&
-                         incoming().userId == existing().userId &&
-                         incoming().matchId == existing().matchId &&
-                         incoming().createdAt == existing().createdAt &&
+      allow update: if isValidId(slipId) &&
+                       isSignedIn() &&
+                       isValidSlip(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().groupId == existing().groupId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         // Action: Author edits slip details or updates status (PENDING / WON / LOST)
                          (
-                           isAdmin() ||
+                           existing().userId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'bookieCode', 'bookieName', 'totalOdds', 'note', 'picks', 'status', 'updatedAt'])
+                         ) ||
+                         // Action: Any signed-in user toggles their own like
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['likedByUserIds', 'updatedAt']) &&
                            (
-                             isOwner(userId) &&
-                             existing().status == 'PENDING' &&
-                             incoming().status == 'PENDING' &&
-                             incoming().pointsAwarded == 0 &&
-                             incoming().diff(existing()).affectedKeys().hasOnly(['pick', 'predictedHomeScore', 'predictedAwayScore', 'updatedAt'])
+                             (
+                               incoming().likedByUserIds.size() == existing().likedByUserIds.size() + 1 &&
+                               !(request.auth.uid in existing().likedByUserIds) &&
+                               request.auth.uid in incoming().likedByUserIds &&
+                               incoming().likedByUserIds.hasAll(existing().likedByUserIds)
+                             ) ||
+                             (
+                               incoming().likedByUserIds.size() == existing().likedByUserIds.size() - 1 &&
+                               (request.auth.uid in existing().likedByUserIds) &&
+                               !(request.auth.uid in incoming().likedByUserIds) &&
+                               existing().likedByUserIds.hasAll(incoming().likedByUserIds)
+                             )
                            )
-                         );
+                         ) ||
+                         // Action: Increment comment counter when adding a comment
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+                           incoming().commentsCount == existing().commentsCount + 1
+                         )
+                       );
 
-        allow delete: if isValidId(userId) && isValidId(predictionId) && (isOwner(userId) || isAdmin());
+      allow delete: if isValidId(slipId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      // --- Comments on a Mkeka ---
+      match /comments/{commentId} {
+        allow get: if isValidId(slipId) && isValidId(commentId) && isSignedIn() && existing().visibility == 'PUBLIC';
+        allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+        allow create: if isValidId(slipId) &&
+                         isValidId(commentId) &&
+                         isSignedIn() &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'authorName', 'content', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'authorName', 'content', 'visibility', 'createdAt']) &&
+                         isValidSlipComment(incoming()) &&
+                         exists(/databases/$(database)/documents/slips/$(slipId));
+
+        allow update: if false;
+        allow delete: if isValidId(slipId) && isValidId(commentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       }
     }
 
-    // --- Public Community Hub Posts ---
+    // --- Betting Groups (Magroup) ---
+    match /groups/{groupId} {
+      allow get: if isValidId(groupId) && isSignedIn() && existing().visibility == 'PUBLIC';
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isValidId(groupId) &&
+                       isSignedIn() &&
+                       incoming().creatorId == request.auth.uid &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().membersCount == 1 &&
+                       incoming().keys().hasAll(['creatorId', 'name', 'description', 'category', 'memberUids', 'membersCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['creatorId', 'name', 'description', 'category', 'memberUids', 'membersCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidGroup(incoming());
+
+      allow update: if isValidId(groupId) &&
+                       isSignedIn() &&
+                       isValidGroup(incoming()) &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         // Action: Creator edits group metadata
+                         (
+                           existing().creatorId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'updatedAt'])
+                         ) ||
+                         // Action: Member joins or leaves the group (own UID only)
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'membersCount', 'updatedAt']) &&
+                           (
+                             (
+                               incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                               !(request.auth.uid in existing().memberUids) &&
+                               request.auth.uid in incoming().memberUids &&
+                               incoming().memberUids.hasAll(existing().memberUids)
+                             ) ||
+                             (
+                               incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                               (request.auth.uid in existing().memberUids) &&
+                               !(request.auth.uid in incoming().memberUids) &&
+                               existing().memberUids.hasAll(incoming().memberUids)
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isValidId(groupId) && isSignedIn() && (existing().creatorId == request.auth.uid || isAdmin());
+
+      // --- Group Real-Time Chat Messages ---
+      match /messages/{messageId} {
+        allow get: if isValidId(groupId) && isValidId(messageId) && isSignedIn() && existing().visibility == 'PUBLIC';
+        allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+        allow create: if isValidId(groupId) &&
+                         isValidId(messageId) &&
+                         isSignedIn() &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['groupId', 'userId', 'authorName', 'text', 'slipRefId', 'slipRefTitle', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['groupId', 'userId', 'authorName', 'text', 'slipRefId', 'slipRefTitle', 'visibility', 'createdAt']) &&
+                         isValidGroupMessage(incoming(), groupId) &&
+                         exists(/databases/$(database)/documents/groups/$(groupId));
+
+        allow update: if false;
+        allow delete: if isValidId(groupId) && isValidId(messageId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- General Community Chat (Ukumbi Mkuu) ---
+    match /loungeMessages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && existing().visibility == 'PUBLIC';
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isValidId(messageId) &&
+                       isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'text', 'visibility', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'text', 'visibility', 'createdAt']) &&
+                       isValidLoungeMessage(incoming());
+
+      allow update: if false;
+      allow delete: if isValidId(messageId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- Legacy Community Posts ---
     match /posts/{postId} {
       allow get: if isValidId(postId) && isSignedIn() && (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
@@ -191,13 +354,11 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        (
                          isAdmin() ||
-                         // Action: Author content edit
                          (
                            existing().userId == request.auth.uid &&
                            incoming().authorRole == existing().authorRole &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['content', 'leagueTag', 'updatedAt'])
                          ) ||
-                         // Action: Toggle like
                          (
                            incoming().diff(existing()).affectedKeys().hasOnly(['likedByUserIds', 'updatedAt']) &&
                            (
@@ -205,7 +366,6 @@ service cloud.firestore {
                              incoming().likedByUserIds.size() == existing().likedByUserIds.size() - 1
                            )
                          ) ||
-                         // Action: Increment comment counter when adding a comment
                          (
                            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
                            incoming().commentsCount == existing().commentsCount + 1
@@ -214,7 +374,6 @@ service cloud.firestore {
 
       allow delete: if isValidId(postId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
 
-      // --- Comments Subcollection ---
       match /comments/{commentId} {
         allow get: if isValidId(postId) && isValidId(commentId) && isSignedIn() && existing().visibility == 'PUBLIC';
         allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
@@ -231,31 +390,6 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(postId) && isValidId(commentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       }
-    }
-
-    // --- Public Predictor Leaderboard (Non-PII) ---
-    match /leaderboard/{userId} {
-      allow get: if isValidId(userId) && isSignedIn();
-      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
-
-      allow create: if isValidId(userId) &&
-                       isOwner(userId) &&
-                       incoming().keys().hasAll(['userId', 'displayName', 'favoriteTeam', 'points', 'predictionsCount', 'visibility', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'favoriteTeam', 'points', 'predictionsCount', 'visibility', 'updatedAt']) &&
-                       isValidLeaderboardEntry(incoming(), userId);
-
-      allow update: if isValidId(userId) &&
-                       isValidLeaderboardEntry(incoming(), existing().userId) &&
-                       incoming().userId == existing().userId &&
-                       (
-                         isAdmin() ||
-                         (
-                           isOwner(userId) &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteTeam', 'points', 'predictionsCount', 'updatedAt'])
-                         )
-                       );
-
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
     }
   }
 }

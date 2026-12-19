@@ -1,11 +1,8 @@
 <resources>
     <string name="app_name">ODDS 24</string>
-    <string name="tagline">Football Never Stops</string>
-    <string name="simulated_badge">SIMULATED DEMO</string>
-    <string name="nav_home">Home</string>
-    <string name="nav_live">Live</string>
-    <string name="nav_fixtures">Fixtures</string>
-    <string name="nav_predictions">Tips</string>
-    <string name="nav_community">Club</string>
-    <string name="nav_profile">Profile</string>
+    <string name="tagline">Post Mikeka • Magroup • Gumzo</string>
+    <string name="nav_mikeka">Mikeka</string>
+    <string name="nav_groups">Magroup</string>
+    <string name="nav_chat">Gumzo</string>
+    <string name="nav_profile">Wasifu</string>
 </resources>

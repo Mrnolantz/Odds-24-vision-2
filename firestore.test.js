@@ -10,7 +10,6 @@ let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
 const ALICE_UID = "alice_123";
 const BOB_UID = "bob_456";
-const ADMIN_UID = "admin_789";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -39,226 +38,196 @@ beforeEach(async () => {
   }
 });
 
-test("Unauthenticated users are denied all collections", async () => {
-  const db = testEnv.unauthenticatedContext().firestore();
-  await assertFails(db.collection("users").doc(ALICE_UID).get());
-  await assertFails(db.collection("posts").where("visibility", "==", "PUBLIC").get());
-  await assertFails(db.collection("leaderboard").where("visibility", "==", "PUBLIC").get());
-  await assertFails(db.collection("users").doc(ALICE_UID).collection("predictions").get());
+function sampleSlip(uid, overrides = {}) {
+  const ts = new Date(Date.now() - 5000);
+  return {
+    userId: uid,
+    authorName: "Alice Tipster",
+    authorHandle: "@alicetipster",
+    groupId: "",
+    groupName: "",
+    title: "Mkeka wa Jumamosi",
+    bookieCode: "BP-78291",
+    bookieName: "BetPawa",
+    totalOdds: "14.50",
+    note: "Over 2.5 zote tatu, uhakika mzuri.",
+    picks: ["Arsenal vs Chelsea • GG", "Liverpool vs Everton • 1"],
+    status: "PENDING",
+    visibility: "PUBLIC",
+    likedByUserIds: [],
+    commentsCount: 0,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+function sampleGroup(uid, overrides = {}) {
+  const ts = new Date(Date.now() - 5000);
+  return {
+    creatorId: uid,
+    name: "Wachambuzi wa EPL",
+    description: "Group ya kupost mikeka na kujadili mechi za weekend.",
+    category: "Premier League",
+    memberUids: [uid],
+    membersCount: 1,
+    visibility: "PUBLIC",
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+test("Unauthenticated users cannot read or write slips, groups, or lounge messages", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("slips").where("visibility", "==", "PUBLIC").get());
+  await assertFails(unauthDb.collection("groups").where("visibility", "==", "PUBLIC").get());
+  await assertFails(unauthDb.collection("loungeMessages").where("visibility", "==", "PUBLIC").get());
+  await assertFails(unauthDb.collection("slips").doc("slip_1").set(sampleSlip(ALICE_UID)));
 });
 
-test("User profile isolation and valid partial updates", async () => {
-  const now = new Date(Date.now() - 10000);
+test("Slips: create, update status by owner, like & comment by others, block hijacking", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
 
+  await assertSucceeds(aliceDb.collection("slips").doc("slip_1").set(sampleSlip(ALICE_UID)));
+
+  // Query alignment: filtered succeeds, unfiltered fails
+  await assertSucceeds(bobDb.collection("slips").where("visibility", "==", "PUBLIC").get());
+  await assertFails(bobDb.collection("slips").get());
+
+  // Author can update status PENDING -> WON
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      displayName: "Amina Juma",
-      favoriteTeam: "Arsenal",
-      favoriteTeams: ["Arsenal", "Simba SC"],
-      bio: "Football fan from Dar",
-      language: "SW",
-      points: 0,
-      predictionsCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      language: "EN",
-      favoriteTeams: ["Arsenal", "Liverpool"],
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Reject cross-user read and write
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ favoriteTeam: "Chelsea" }));
-
-  // Reject future timestamp & ghost field
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      updatedAt: new Date(Date.now() + 60000),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      isVerified: true,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-});
-
-test("User predictions subcollection enforces owner isolation and bounds", async () => {
-  const now = new Date(Date.now() - 10000);
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("predictions").doc("match_1").set({
-      userId: ALICE_UID,
-      matchId: 1,
-      league: "Premier League",
-      homeTeam: "Arsenal",
-      awayTeam: "Manchester City",
-      pick: "HOME",
-      predictedHomeScore: 2,
-      predictedAwayScore: 1,
-      status: "PENDING",
-      pointsAwarded: 0,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("predictions").get());
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("predictions").get());
-
-  // Valid update while pending
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("predictions").doc("match_1").update({
-      pick: "DRAW",
-      predictedHomeScore: 2,
-      predictedAwayScore: 2,
-      updatedAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  // Reject self-awarding points
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).collection("predictions").doc("match_1").update({
-      pointsAwarded: 10,
+    aliceDb.collection("slips").doc("slip_1").update({
       status: "WON",
       updatedAt: new Date(Date.now() - 1000),
     })
   );
-});
 
-test("Community posts enforce visibility filter, like actions, and comments", async () => {
-  const now = new Date(Date.now() - 10000);
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-
-  await assertSucceeds(
-    aliceDb.collection("posts").doc("post_1").set({
-      userId: ALICE_UID,
-      authorName: "Amina Juma",
-      authorHandle: "@aminajuma",
-      authorRole: "USER",
-      content: "Arsenal looking sharp today!",
-      leagueTag: "Premier League",
-      visibility: "PUBLIC",
-      likedByUserIds: [],
-      commentsCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Reject role escalation on create
+  // Non-author cannot edit slip title or status
   await assertFails(
-    bobDb.collection("posts").doc("post_spoof").set({
-      userId: BOB_UID,
-      authorName: "Bob",
-      authorHandle: "@bob",
-      authorRole: "ADMIN",
-      content: "I am admin",
-      leagueTag: "General",
-      visibility: "PUBLIC",
-      likedByUserIds: [],
-      commentsCount: 0,
-      createdAt: now,
-      updatedAt: now,
+    bobDb.collection("slips").doc("slip_1").update({
+      status: "LOST",
+      updatedAt: new Date(Date.now() - 1000),
     })
   );
 
-  // Aligned filtered query succeeds; unfiltered query fails
-  await assertSucceeds(bobDb.collection("posts").where("visibility", "==", "PUBLIC").get());
-  await assertFails(bobDb.collection("posts").get());
-
-  // Bob can like post_1
+  // Non-author can toggle like
   await assertSucceeds(
-    bobDb.collection("posts").doc("post_1").update({
+    bobDb.collection("slips").doc("slip_1").update({
       likedByUserIds: [BOB_UID],
       updatedAt: new Date(Date.now() - 1000),
     })
   );
 
-  // Bob cannot delete Alice's post
-  await assertFails(bobDb.collection("posts").doc("post_1").delete());
-
-  // Bob can comment and increment commentsCount
+  // Comment create & counter increment
   await assertSucceeds(
-    bobDb.collection("posts").doc("post_1").collection("comments").doc("c_1").set({
+    bobDb.collection("slips").doc("slip_1").collection("comments").doc("c_1").set({
       userId: BOB_UID,
       authorName: "Bob",
-      content: "Agreed! Big match ahead.",
+      content: "Mkeka umetulia sana!",
       visibility: "PUBLIC",
       createdAt: new Date(Date.now() - 1000),
     })
   );
   await assertSucceeds(
-    bobDb.collection("posts").doc("post_1").update({
+    bobDb.collection("slips").doc("slip_1").update({
       commentsCount: 1,
-      updatedAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 1000),
     })
   );
 
-  // Comment query must filter visibility
-  await assertSucceeds(
-    aliceDb.collection("posts").doc("post_1").collection("comments").where("visibility", "==", "PUBLIC").get()
+  // Cannot write extra `id` field when @DocumentId is used
+  await assertFails(
+    aliceDb.collection("slips").doc("slip_extra").set(sampleSlip(ALICE_UID, { id: "slip_extra" }))
   );
-  await assertFails(aliceDb.collection("posts").doc("post_1").collection("comments").get());
+
+  // Reject future timestamp
+  await assertFails(
+    aliceDb.collection("slips").doc("slip_future").set(
+      sampleSlip(ALICE_UID, { createdAt: new Date(Date.now() + 60000), updatedAt: new Date(Date.now() + 60000) })
+    )
+  );
 });
 
-test("Leaderboard enforces visibility query and owner-only writes", async () => {
-  const now = new Date(Date.now() - 5000);
+test("Groups: create, join/leave, group messages, and group slips", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertSucceeds(aliceDb.collection("groups").doc("grp_1").set(sampleGroup(ALICE_UID)));
+
+  // Bob joins group
+  await assertSucceeds(
+    bobDb.collection("groups").doc("grp_1").update({
+      memberUids: [ALICE_UID, BOB_UID],
+      membersCount: 2,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Bob cannot kick Alice (must change by 1 and remove own UID)
+  await assertFails(
+    bobDb.collection("groups").doc("grp_1").update({
+      memberUids: [BOB_UID],
+      membersCount: 1,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Post a slip inside the group
+  await assertSucceeds(
+    bobDb.collection("slips").doc("grp_slip_1").set(
+      sampleSlip(BOB_UID, {
+        groupId: "grp_1",
+        groupName: "Wachambuzi wa EPL",
+      })
+    )
+  );
+
+  // Post a slip referencing nonexistent group must fail
+  await assertFails(
+    bobDb.collection("slips").doc("grp_slip_bad").set(
+      sampleSlip(BOB_UID, {
+        groupId: "missing_grp",
+        groupName: "Ghost",
+      })
+    )
+  );
+
+  // Group chat message
+  await assertSucceeds(
+    bobDb.collection("groups").doc("grp_1").collection("messages").doc("msg_1").set({
+      groupId: "grp_1",
+      userId: BOB_UID,
+      authorName: "Bob",
+      text: "Nimetuma mkeka mpya hapo, maoni yenu?",
+      slipRefId: "grp_slip_1",
+      slipRefTitle: "Mkeka wa Jumamosi",
+      visibility: "PUBLIC",
+      createdAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_1").collection("messages").where("visibility", "==", "PUBLIC").get()
+  );
+});
+
+test("Lounge messages: create, list with visibility filter, delete own only", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
 
   await assertSucceeds(
-    aliceDb.collection("leaderboard").doc(ALICE_UID).set({
+    aliceDb.collection("loungeMessages").doc("lm_1").set({
       userId: ALICE_UID,
-      displayName: "Amina Juma",
-      favoriteTeam: "Arsenal",
-      points: 15,
-      predictionsCount: 3,
+      authorName: "Alice",
+      text: "Habari za leo wadau wa mikeka!",
       visibility: "PUBLIC",
-      updatedAt: now,
+      createdAt: new Date(Date.now() - 1000),
     })
   );
 
-  await assertFails(bobDb.collection("leaderboard").doc(ALICE_UID).update({ points: 999 }));
-  await assertSucceeds(bobDb.collection("leaderboard").where("visibility", "==", "PUBLIC").get());
-  await assertFails(bobDb.collection("leaderboard").get());
-});
-
-test("Verified admin email can delete posts; unverified spoof cannot", async () => {
-  const now = new Date(Date.now() - 5000);
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const spoofDb = testEnv.authenticatedContext(BOB_UID, { email: "nolanamosi7@gmail.com", email_verified: false }).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { email: "nolanamosi7@gmail.com", email_verified: true }).firestore();
-
-  await assertSucceeds(
-    aliceDb.collection("posts").doc("post_mod").set({
-      userId: ALICE_UID,
-      authorName: "Amina",
-      authorHandle: "@amina",
-      authorRole: "USER",
-      content: "Moderation test post",
-      leagueTag: "General",
-      visibility: "PUBLIC",
-      likedByUserIds: [],
-      commentsCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  await assertFails(spoofDb.collection("posts").doc("post_mod").delete());
-  await assertSucceeds(adminDb.collection("posts").doc("post_mod").delete());
+  await assertSucceeds(bobDb.collection("loungeMessages").where("visibility", "==", "PUBLIC").get());
+  await assertFails(bobDb.collection("loungeMessages").get());
+  await assertFails(bobDb.collection("loungeMessages").doc("lm_1").delete());
+  await assertSucceeds(aliceDb.collection("loungeMessages").doc("lm_1").delete());
 });

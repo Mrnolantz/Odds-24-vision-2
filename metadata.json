@@ -1,6 +1,6 @@
 {
   "name": "ODDS 24",
-  "description": "Football Never Stops — Modern dark-theme sports hub with live scores, fixtures, results, match predictions, community hub, user accounts, and admin dashboard.",
+  "description": "Jamii ya Mikeka — Post mikeka yako, toa maoni (comments), tengeneza magroup ya kubetia, na piga gumzo kuhusu maendeleo ya mikeka na mechi bila LiveScore.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

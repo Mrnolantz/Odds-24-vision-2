@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Person
@@ -44,37 +46,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.ui.components.LanguageTogglePill
 import com.example.ui.i18n.AppLanguage
-import com.example.ui.i18n.stringsFor
+import com.example.ui.i18n.Odds24Strings
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.BubbleBorder
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.ElevatedBubble
+import com.example.ui.theme.LivePulseCoral
 import com.example.ui.theme.MidnightSurface
+import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.OddsMonoStyle
 import com.example.ui.theme.PitchEmerald
 import com.example.ui.theme.PitchEmeraldContainer
-import com.example.ui.viewmodel.Odds24UiState
+import com.example.ui.viewmodel.MikekaUiState
 
-private val SuggestedClubs = listOf(
-    "Arsenal", "Manchester City", "Liverpool", "Chelsea",
-    "Real Madrid", "Barcelona", "Bayern Munich", "Inter Milan",
-    "Simba SC", "Young Africans"
+private val PopularTeams = listOf(
+    "Simba SC", "Young Africans", "Azam FC", "Arsenal",
+    "Manchester City", "Liverpool", "Chelsea",
+    "Real Madrid", "Barcelona", "Bayern Munich"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ProfileAndAuthScreen(
-    state: Odds24UiState,
+fun MikekaProfileScreen(
+    state: MikekaUiState,
+    strings: Odds24Strings,
     onToggleLanguage: () -> Unit,
     onToggleFavoriteTeam: (String) -> Unit,
     onUpdateProfile: (displayName: String, bio: String) -> Unit,
+    onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val strings = stringsFor(state.appLanguage)
     var showEditDialog by remember { mutableStateOf(false) }
 
     Box(
@@ -106,12 +111,9 @@ fun ProfileAndAuthScreen(
                 }
             }
 
-            // Local Member Profile Card (No login required)
             item {
-                val activeName = state.localDisplayName.ifBlank { "ODDS 24 Fan" }
-                val bioText = state.localBio.ifBlank { strings.tagline }
-                val picksCount = state.localUserPicks.size
-                val pointsCount = picksCount * 10
+                val activeName = state.displayName
+                val bioText = state.profile?.bio?.ifBlank { strings.tagline } ?: strings.tagline
 
                 Surface(
                     shape = RoundedCornerShape(28.dp),
@@ -131,7 +133,7 @@ fun ProfileAndAuthScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(58.dp)
                                     .clip(CircleShape)
                                     .background(PitchEmeraldContainer),
                                 contentAlignment = Alignment.Center
@@ -149,13 +151,20 @@ fun ProfileAndAuthScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                if (state.fallbackEmail.isNotBlank()) {
+                                    Text(
+                                        text = state.fallbackEmail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ElectricCyan
+                                    )
+                                }
                                 Text(
                                     text = bioText,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ElectricCyan
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = strings.cloudSynced,
+                                    text = strings.cloudActiveLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = PitchEmerald
                                 )
@@ -166,22 +175,22 @@ fun ProfileAndAuthScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            StatMiniCard(
-                                label = strings.pointsLabel,
-                                value = pointsCount.toString(),
-                                accent = AmberGold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatMiniCard(
-                                label = strings.picksCountLabel,
-                                value = picksCount.toString(),
+                            ProfileStatBox(
+                                label = strings.statsMikeka,
+                                value = state.mySlipsCount.toString(),
                                 accent = PitchEmerald,
                                 modifier = Modifier.weight(1f)
                             )
-                            StatMiniCard(
-                                label = strings.favoriteTeamsTitle,
-                                value = state.favoriteTeams.size.toString(),
+                            ProfileStatBox(
+                                label = strings.statsGroups,
+                                value = state.myGroups.size.toString(),
                                 accent = ElectricCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                            ProfileStatBox(
+                                label = strings.statsWon,
+                                value = state.myWonSlipsCount.toString(),
+                                accent = AmberGold,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -190,7 +199,7 @@ fun ProfileAndAuthScreen(
                             onClick = { showEditDialog = true },
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, PitchEmerald),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().testTag("edit_profile_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Edit,
@@ -198,8 +207,9 @@ fun ProfileAndAuthScreen(
                                 tint = PitchEmerald,
                                 modifier = Modifier.size(16.dp)
                             )
+                            Spacer(modifier = Modifier.size(6.dp))
                             Text(
-                                text = if (state.appLanguage == AppLanguage.SW) " Hariri Wasifu" else " Edit Profile",
+                                text = strings.editProfile,
                                 color = PitchEmerald,
                                 fontWeight = FontWeight.Bold
                             )
@@ -208,20 +218,20 @@ fun ProfileAndAuthScreen(
                 }
 
                 if (showEditDialog) {
-                    EditLocalProfileDialog(
+                    EditMikekaProfileDialog(
                         initialName = activeName,
                         initialBio = bioText,
-                        isSwahili = state.appLanguage == AppLanguage.SW,
+                        strings = strings,
                         onDismiss = { showEditDialog = false },
                         onSave = { name, bio ->
-                            onUpdateProfile(name, bio)
                             showEditDialog = false
+                            onUpdateProfile(name, bio)
                         }
                     )
                 }
             }
 
-            // App Language Switcher Card (EN / SW)
+            // Language Switcher Card (SW | EN)
             item {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -257,7 +267,7 @@ fun ProfileAndAuthScreen(
                                 )
                             }
                         }
-                        LanguageTogglePill(
+                        MikekaLanguagePill(
                             language = state.appLanguage,
                             onToggle = onToggleLanguage
                         )
@@ -265,7 +275,7 @@ fun ProfileAndAuthScreen(
                 }
             }
 
-            // Favorite Clubs Selector
+            // Favorite Teams
             item {
                 Surface(
                     shape = RoundedCornerShape(26.dp),
@@ -297,9 +307,9 @@ fun ProfileAndAuthScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val allClubs = (SuggestedClubs + state.favoriteTeams).distinct()
+                            val allClubs = (PopularTeams + state.favoriteTeams).distinct()
                             allClubs.forEach { club ->
-                                val selected = state.isFavoriteTeam(club)
+                                val selected = state.favoriteTeams.any { it.equals(club, ignoreCase = true) }
                                 Surface(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
@@ -321,12 +331,37 @@ fun ProfileAndAuthScreen(
                     }
                 }
             }
+
+            // Sign Out
+            item {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, LivePulseCoral.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sign_out_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        contentDescription = strings.signOutBtn,
+                        tint = LivePulseCoral,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = strings.signOutBtn,
+                        color = LivePulseCoral,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StatMiniCard(
+private fun ProfileStatBox(
     label: String,
     value: String,
     accent: Color,
@@ -354,10 +389,10 @@ private fun StatMiniCard(
 }
 
 @Composable
-private fun EditLocalProfileDialog(
+private fun EditMikekaProfileDialog(
     initialName: String,
     initialBio: String,
-    isSwahili: Boolean,
+    strings: Odds24Strings,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit
 ) {
@@ -367,36 +402,41 @@ private fun EditLocalProfileDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = ElevatedBubble,
-        title = { Text(if (isSwahili) "Hariri Wasifu" else "Edit Profile") },
+        title = { Text(strings.editProfile) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 60) name = it },
-                    label = { Text(if (isSwahili) "Jina Lako" else "Display Name") },
+                    label = { Text("Jina / Display Name") },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PitchEmerald)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PitchEmerald),
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { if (it.length <= 240) bio = it },
-                    label = { Text(if (isSwahili) "Maelezo mafupi" else "Bio") },
+                    label = { Text("Maelezo mafupi / Bio") },
                     maxLines = 3,
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PitchEmerald)
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PitchEmerald),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
             Button(
                 onClick = { onSave(name, bio) },
-                colors = ButtonDefaults.buttonColors(containerColor = PitchEmerald)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PitchEmerald,
+                    contentColor = ObsidianBg
+                )
             ) {
-                Text(if (isSwahili) "Hifadhi" else "Save", fontWeight = FontWeight.Bold)
+                Text(strings.saveBtn, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(if (isSwahili) "Ghairi" else "Cancel")
+                Text(strings.cancelBtn)
             }
         }
     )
