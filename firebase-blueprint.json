@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, favorite teams, language preference, and prediction totals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID owning this profile." },
+        "displayName": { "type": "string", "description": "User display name (1-60 chars)." },
+        "favoriteTeam": { "type": "string", "description": "Primary favorite club name." },
+        "favoriteTeams": { "type": "array", "description": "Pinned favorite club names (max 20)." },
+        "bio": { "type": "string", "description": "Short user bio (max 240 chars)." },
+        "language": { "type": "string", "enum": ["EN", "SW"], "description": "Preferred UI language." },
+        "points": { "type": "integer", "description": "Accumulated prediction points." },
+        "predictionsCount": { "type": "integer", "description": "Total submitted match predictions." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "favoriteTeam", "favoriteTeams", "language", "points", "predictionsCount", "createdAt", "updatedAt"]
+    },
+    "UserPrediction": {
+      "title": "UserPrediction",
+      "description": "A user's personal match prediction scoped under users/{userId}/predictions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "matchId": { "type": "integer", "description": "Match numeric identifier." },
+        "league": { "type": "string", "description": "League name." },
+        "homeTeam": { "type": "string", "description": "Home club name." },
+        "awayTeam": { "type": "string", "description": "Away club name." },
+        "pick": { "type": "string", "enum": ["HOME", "DRAW", "AWAY"], "description": "Predicted 1X2 outcome." },
+        "predictedHomeScore": { "type": "integer", "description": "Predicted home goals (0-20)." },
+        "predictedAwayScore": { "type": "integer", "description": "Predicted away goals (0-20)." },
+        "status": { "type": "string", "enum": ["PENDING", "WON", "LOST"], "description": "Settlement status." },
+        "pointsAwarded": { "type": "integer", "description": "Points awarded when settled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "matchId", "league", "homeTeam", "awayTeam", "pick", "predictedHomeScore", "predictedAwayScore", "status", "pointsAwarded", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Public matchday post shared in the ODDS 24 Club Hub.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Author Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "authorHandle": { "type": "string", "description": "Author handle." },
+        "authorRole": { "type": "string", "enum": ["USER", "ADMIN"], "description": "Display role badge." },
+        "content": { "type": "string", "description": "Post text (1-500 chars)." },
+        "leagueTag": { "type": "string", "description": "League/category tag." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "likedByUserIds": { "type": "array", "description": "UIDs who liked this post (max 200)." },
+        "commentsCount": { "type": "integer", "description": "Denormalized comments counter." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "authorName", "authorHandle", "authorRole", "content", "leagueTag", "visibility", "likedByUserIds", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "Comment on a public community post.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Comment author UID." },
+        "authorName": { "type": "string", "description": "Author display name." },
+        "content": { "type": "string", "description": "Comment text (1-300 chars)." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "authorName", "content", "visibility", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII predictor ranking entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Predictor UID." },
+        "displayName": { "type": "string", "description": "Public display name." },
+        "favoriteTeam": { "type": "string", "description": "Favorite team." },
+        "points": { "type": "integer", "description": "Total prediction points." },
+        "predictionsCount": { "type": "integer", "description": "Total predictions submitted." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "displayName", "favoriteTeam", "points", "predictionsCount", "visibility", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Server-managed admin registry checked by isAdmin()."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, favorite teams, language, and prediction counters."
+    },
+    "/users/{userId}/predictions/{predictionId}": {
+      "schema": { "$ref": "#/entities/UserPrediction" },
+      "description": "User-scoped match score predictions."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Public community hub posts synced in real time."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Public replies attached to a community post."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII leaderboard entries for predictors."
+    }
+  }
+}

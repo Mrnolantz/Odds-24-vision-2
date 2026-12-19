@@ -1,0 +1,261 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything not explicitly allowed below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email' in request.auth.token &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email == 'nolanamosi7@gmail.com' &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    // --- Entity Validators ---
+    function isValidUserProfile(data, ownerUid) {
+      return data.userId == ownerUid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.favoriteTeam is string && data.favoriteTeam.size() >= 1 && data.favoriteTeam.size() <= 60 &&
+             data.favoriteTeams is list && data.favoriteTeams.size() <= 20 &&
+             (data.favoriteTeams.size() == 0 || data.favoriteTeams[0] is string) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+             data.language in ['EN', 'SW'] &&
+             data.points is int && data.points >= 0 && data.points <= 100000 &&
+             data.predictionsCount is int && data.predictionsCount >= 0 && data.predictionsCount <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserPrediction(data, ownerUid) {
+      return data.userId == ownerUid &&
+             data.matchId is int && data.matchId >= 1 &&
+             data.league is string && data.league.size() >= 1 && data.league.size() <= 80 &&
+             data.homeTeam is string && data.homeTeam.size() >= 1 && data.homeTeam.size() <= 80 &&
+             data.awayTeam is string && data.awayTeam.size() >= 1 && data.awayTeam.size() <= 80 &&
+             data.pick in ['HOME', 'DRAW', 'AWAY'] &&
+             data.predictedHomeScore is int && data.predictedHomeScore >= 0 && data.predictedHomeScore <= 20 &&
+             data.predictedAwayScore is int && data.predictedAwayScore >= 0 && data.predictedAwayScore <= 20 &&
+             data.status in ['PENDING', 'WON', 'LOST'] &&
+             data.pointsAwarded is int && data.pointsAwarded >= 0 && data.pointsAwarded <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPost(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 40 &&
+             data.authorRole in ['USER', 'ADMIN'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 500 &&
+             data.leagueTag is string && data.leagueTag.size() >= 1 && data.leagueTag.size() <= 40 &&
+             data.visibility == 'PUBLIC' &&
+             data.likedByUserIds is list && data.likedByUserIds.size() <= 200 &&
+             (data.likedByUserIds.size() == 0 || data.likedByUserIds[0] is string) &&
+             data.commentsCount is int && data.commentsCount >= 0 && data.commentsCount <= 10000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidComment(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 300 &&
+             data.visibility == 'PUBLIC' &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data, ownerUid) {
+      return data.userId == ownerUid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.favoriteTeam is string && data.favoriteTeam.size() >= 1 && data.favoriteTeam.size() <= 60 &&
+             data.points is int && data.points >= 0 && data.points <= 100000 &&
+             data.predictionsCount is int && data.predictionsCount >= 0 && data.predictionsCount <= 10000 &&
+             data.visibility == 'PUBLIC' &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Admin Registry (Server-managed) ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // --- User Profiles (Owner-isolated) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isOwner(userId);
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'favoriteTeam', 'favoriteTeams', 'language', 'points', 'predictionsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'favoriteTeam', 'favoriteTeams', 'bio', 'language', 'points', 'predictionsCount', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming(), existing().userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           isOwner(userId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteTeam', 'favoriteTeams', 'bio', 'language', 'points', 'predictionsCount', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // --- User-Scoped Match Predictions ---
+      match /predictions/{predictionId} {
+        allow get: if isValidId(userId) && isValidId(predictionId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(predictionId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll(['userId', 'matchId', 'league', 'homeTeam', 'awayTeam', 'pick', 'predictedHomeScore', 'predictedAwayScore', 'status', 'pointsAwarded', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'matchId', 'league', 'homeTeam', 'awayTeam', 'pick', 'predictedHomeScore', 'predictedAwayScore', 'status', 'pointsAwarded', 'createdAt', 'updatedAt']) &&
+                         incoming().status == 'PENDING' &&
+                         incoming().pointsAwarded == 0 &&
+                         isValidUserPrediction(incoming(), userId);
+
+        allow update: if isValidId(userId) &&
+                         isValidId(predictionId) &&
+                         isValidUserPrediction(incoming(), existing().userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().matchId == existing().matchId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           isAdmin() ||
+                           (
+                             isOwner(userId) &&
+                             existing().status == 'PENDING' &&
+                             incoming().status == 'PENDING' &&
+                             incoming().pointsAwarded == 0 &&
+                             incoming().diff(existing()).affectedKeys().hasOnly(['pick', 'predictedHomeScore', 'predictedAwayScore', 'updatedAt'])
+                           )
+                         );
+
+        allow delete: if isValidId(userId) && isValidId(predictionId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // --- Public Community Hub Posts ---
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn() && (existing().visibility == 'PUBLIC' || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isValidId(postId) &&
+                       isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       (incoming().authorRole == 'USER' || isAdmin()) &&
+                       incoming().commentsCount == 0 &&
+                       incoming().likedByUserIds.size() == 0 &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'authorHandle', 'authorRole', 'content', 'leagueTag', 'visibility', 'likedByUserIds', 'commentsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'authorHandle', 'authorRole', 'content', 'leagueTag', 'visibility', 'likedByUserIds', 'commentsCount', 'createdAt', 'updatedAt']) &&
+                       isValidPost(incoming());
+
+      allow update: if isValidId(postId) &&
+                       isSignedIn() &&
+                       isValidPost(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         // Action: Author content edit
+                         (
+                           existing().userId == request.auth.uid &&
+                           incoming().authorRole == existing().authorRole &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['content', 'leagueTag', 'updatedAt'])
+                         ) ||
+                         // Action: Toggle like
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['likedByUserIds', 'updatedAt']) &&
+                           (
+                             incoming().likedByUserIds.size() == existing().likedByUserIds.size() + 1 ||
+                             incoming().likedByUserIds.size() == existing().likedByUserIds.size() - 1
+                           )
+                         ) ||
+                         // Action: Increment comment counter when adding a comment
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+                           incoming().commentsCount == existing().commentsCount + 1
+                         )
+                       );
+
+      allow delete: if isValidId(postId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+      // --- Comments Subcollection ---
+      match /comments/{commentId} {
+        allow get: if isValidId(postId) && isValidId(commentId) && isSignedIn() && existing().visibility == 'PUBLIC';
+        allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+        allow create: if isValidId(postId) &&
+                         isValidId(commentId) &&
+                         isSignedIn() &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'authorName', 'content', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'authorName', 'content', 'visibility', 'createdAt']) &&
+                         isValidComment(incoming()) &&
+                         exists(/databases/$(database)/documents/posts/$(postId));
+
+        allow update: if false;
+        allow delete: if isValidId(postId) && isValidId(commentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- Public Predictor Leaderboard (Non-PII) ---
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'favoriteTeam', 'points', 'predictionsCount', 'visibility', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'favoriteTeam', 'points', 'predictionsCount', 'visibility', 'updatedAt']) &&
+                       isValidLeaderboardEntry(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), existing().userId) &&
+                       incoming().userId == existing().userId &&
+                       (
+                         isAdmin() ||
+                         (
+                           isOwner(userId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteTeam', 'points', 'predictionsCount', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+  }
+}

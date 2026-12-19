@@ -1,0 +1,8 @@
+{
+  "name": "ODDS 24",
+  "description": "Football Never Stops — Modern dark-theme sports hub with live scores, fixtures, results, match predictions, community hub, user accounts, and admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
