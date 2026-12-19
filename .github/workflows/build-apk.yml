@@ -33,6 +33,24 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Check or restore google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
+                printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              else
+                printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+              fi
+              echo "Restored app/google-services.json from GitHub secret."
+            else
+              echo "::error::Missing app/google-services.json! Add it to app/google-services.json in this repo OR create a GitHub Actions secret named GOOGLE_SERVICES_JSON with its contents from Firebase Console (project gen-lang-client-0139397408)."
+              exit 1
+            fi
+          fi
+
       - name: Build Debug APK
         run: |
           chmod +x gradlew
