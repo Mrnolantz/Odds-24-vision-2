@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,7 @@ import com.example.ui.theme.ElevatedBubble
 import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.PitchEmerald
+import com.example.ui.theme.PitchEmeraldContainer
 import com.example.ui.viewmodel.MikekaUiState
 
 @Composable
@@ -77,111 +79,113 @@ fun ChatHubScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(ObsidianBg)
             .imePadding()
-            .padding(bottom = 86.dp)
+            .padding(bottom = 80.dp)
     ) {
-        // Header + Room Switcher
+        // Social-style Top Bar + Room Pills
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
-                .align(Alignment.CenterHorizontally)
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .background(MidnightSurface)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Forum,
-                    contentDescription = null,
-                    tint = ElectricCyan
-                )
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = strings.chatHubTitle,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = activeGroup?.name ?: strings.loungeSubtitle,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = activeGroup?.name ?: strings.loungeTitle,
+                        style = MaterialTheme.typography.labelMedium,
                         color = PitchEmerald
                     )
                 }
-            }
 
-            // Room pills: Ukumbi Mkuu + user's groups
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val loungeSelected = activeGroupId == null
-                Surface(
+                Row(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("chat_room_lounge")
-                        .clip(RoundedCornerShape(50))
-                        .clickable { onSelectChatRoom(null) },
-                    shape = RoundedCornerShape(50),
-                    color = if (loungeSelected) PitchEmerald else ElevatedBubble,
-                    border = BorderStroke(1.dp, if (loungeSelected) PitchEmerald else BubbleBorder)
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ChatBubble,
-                            contentDescription = null,
-                            tint = if (loungeSelected) ObsidianBg else ElectricCyan,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = strings.loungeTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (loungeSelected) ObsidianBg else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
-                state.myGroups.forEach { group ->
-                    val selected = activeGroupId == group.id
+                    val loungeSelected = activeGroupId == null
                     Surface(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onSelectChatRoom(group.id) },
-                        shape = RoundedCornerShape(50),
-                        color = if (selected) PitchEmerald else ElevatedBubble,
-                        border = BorderStroke(1.dp, if (selected) PitchEmerald else BubbleBorder)
+                            .testTag("chat_room_lounge")
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onSelectChatRoom(null) },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (loungeSelected) PitchEmeraldContainer else ElevatedBubble,
+                        border = BorderStroke(1.dp, if (loungeSelected) PitchEmerald else BubbleBorder)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Groups,
+                                imageVector = Icons.Filled.ChatBubble,
                                 contentDescription = null,
-                                tint = if (selected) ObsidianBg else PitchEmerald,
-                                modifier = Modifier.size(15.dp)
+                                tint = if (loungeSelected) PitchEmerald else ElectricCyan,
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = group.name,
+                                text = strings.loungeTitle,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) ObsidianBg else MaterialTheme.colorScheme.onSurface
+                                fontWeight = if (loungeSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (loungeSelected) PitchEmerald else MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+
+                    state.myGroups.forEach { group ->
+                        val selected = activeGroupId == group.id
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSelectChatRoom(group.id) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) PitchEmeraldContainer else ElevatedBubble,
+                            border = BorderStroke(1.dp, if (selected) PitchEmerald else BubbleBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Groups,
+                                    contentDescription = null,
+                                    tint = if (selected) PitchEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = group.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) PitchEmerald else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
             }
+            HorizontalDivider(color = BubbleBorder, thickness = 1.dp)
         }
 
         // Messages list
@@ -192,7 +196,7 @@ fun ChatHubScreen(
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
                 .align(Alignment.CenterHorizontally),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (activeGroup == null) {
@@ -237,30 +241,28 @@ fun ChatHubScreen(
             }
         }
 
-        // Input Composer
-        Surface(
-            color = MidnightSurface,
-            border = BorderStroke(1.dp, BubbleBorder),
-            shape = RoundedCornerShape(28.dp),
+        // Flat Docked Composer
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
-                .align(Alignment.CenterHorizontally)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .background(MidnightSurface)
         ) {
+            HorizontalDivider(color = BubbleBorder, thickness = 1.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(
                     value = msgDraft,
                     onValueChange = { if (it.length <= 500) msgDraft = it },
                     placeholder = { Text(strings.typeMessageHint) },
                     singleLine = true,
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = PitchEmerald,
                         unfocusedBorderColor = BubbleBorder,

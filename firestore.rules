@@ -91,6 +91,13 @@ service cloud.firestore {
              data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
              data.description is string && data.description.size() <= 300 &&
              data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             (!('inviteCode' in data) || (data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 20)) &&
+             (!('pinnedNote' in data) || (data.pinnedNote is string && data.pinnedNote.size() <= 240)) &&
+             (!('pinnedSlipId' in data) || (data.pinnedSlipId is string && data.pinnedSlipId.size() <= 128)) &&
+             (!('pinnedSlipTitle' in data) || (data.pinnedSlipTitle is string && data.pinnedSlipTitle.size() <= 100)) &&
+             (!('pinnedSlipOdds' in data) || (data.pinnedSlipOdds is string && data.pinnedSlipOdds.size() <= 20)) &&
+             (!('pinnedSlipCode' in data) || (data.pinnedSlipCode is string && data.pinnedSlipCode.size() <= 60)) &&
+             (!('pinnedByName' in data) || (data.pinnedByName is string && data.pinnedByName.size() <= 60)) &&
              data.memberUids is list && data.memberUids.size() <= 200 &&
              (data.memberUids.size() == 0 || data.memberUids[0] is string) &&
              data.membersCount is int && data.membersCount >= 0 && data.membersCount <= 200 &&
@@ -100,15 +107,71 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidDirectoryEntry(data, ownerUid) {
+      return data.userId == ownerUid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 40 &&
+             data.favoriteTeam is string && data.favoriteTeam.size() >= 1 && data.favoriteTeam.size() <= 60 &&
+             data.visibility == 'PUBLIC' &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNewsPost(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.league is string && data.league.size() >= 1 && data.league.size() <= 60 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 800 &&
+             data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 40 &&
+             data.imageBase64 is string && data.imageBase64.size() <= 250000 &&
+             data.aiGenerated is bool &&
+             data.visibility == 'PUBLIC' &&
+             data.likedByUserIds is list && data.likedByUserIds.size() <= 200 &&
+             (data.likedByUserIds.size() == 0 || data.likedByUserIds[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     function isValidGroupMessage(data, expectedGroupId) {
       return data.groupId == expectedGroupId &&
              data.userId is string && isValidId(data.userId) &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
-             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             (!('messageType' in data) || data.messageType in ['TEXT', 'VOICE', 'SLIP']) &&
+             (!('audioBase64' in data) || (data.audioBase64 is string && data.audioBase64.size() <= 180000)) &&
+             (!('audioDurationSec' in data) || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 60)) &&
+             (!('replyToMessageId' in data) || (data.replyToMessageId is string && data.replyToMessageId.size() <= 128)) &&
+             (!('replyToAuthor' in data) || (data.replyToAuthor is string && data.replyToAuthor.size() <= 60)) &&
+             (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() <= 160)) &&
+             (!('tipTag' in data) || (data.tipTag is string && data.tipTag.size() <= 30)) &&
+             (!('reactionsByUser' in data) || (data.reactionsByUser is map && data.reactionsByUser.size() <= 200)) &&
+             (
+               (('messageType' in data && data.messageType == 'VOICE') &&
+                 data.text is string && data.text.size() <= 500 &&
+                 'audioBase64' in data && data.audioBase64.size() >= 1) ||
+               (('messageType' in data && data.messageType == 'SLIP') &&
+                 data.text is string && data.text.size() <= 500 &&
+                 data.slipRefId is string && data.slipRefId.size() >= 1 &&
+                 data.slipRefTitle is string && data.slipRefTitle.size() >= 1) ||
+               ((!('messageType' in data) || data.messageType == 'TEXT') &&
+                 data.text is string && data.text.size() >= 1 && data.text.size() <= 500)
+             ) &&
              data.slipRefId is string && data.slipRefId.size() <= 128 &&
              data.slipRefTitle is string && data.slipRefTitle.size() <= 100 &&
              data.visibility == 'PUBLIC' &&
              data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGroupPoll(data, expectedGroupId) {
+      return data.groupId == expectedGroupId &&
+             data.userId is string && isValidId(data.userId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 140 &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 4 &&
+             data.options[0] is string && data.options[1] is string &&
+             data.votesByUser is map && data.votesByUser.size() <= 200 &&
+             data.visibility == 'PUBLIC' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
     function isValidLoungeMessage(data) {
@@ -259,45 +322,57 @@ service cloud.firestore {
                        incoming().memberUids.size() == 1 &&
                        request.auth.uid in incoming().memberUids &&
                        incoming().membersCount == 1 &&
-                       incoming().keys().hasAll(['creatorId', 'name', 'description', 'category', 'memberUids', 'membersCount', 'visibility', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['creatorId', 'name', 'description', 'category', 'memberUids', 'membersCount', 'visibility', 'createdAt', 'updatedAt']) &&
-                       isValidGroup(incoming());
+                        incoming().keys().hasAll(['creatorId', 'name', 'description', 'category', 'memberUids', 'membersCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                        incoming().keys().hasOnly(['creatorId', 'name', 'description', 'category', 'inviteCode', 'pinnedNote', 'pinnedSlipId', 'pinnedSlipTitle', 'pinnedSlipOdds', 'pinnedSlipCode', 'pinnedByName', 'memberUids', 'membersCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                        isValidGroup(incoming());
 
-      allow update: if isValidId(groupId) &&
-                       isSignedIn() &&
-                       isValidGroup(incoming()) &&
-                       incoming().creatorId == existing().creatorId &&
-                       incoming().createdAt == existing().createdAt &&
-                       (
-                         isAdmin() ||
-                         // Action: Creator edits group metadata
-                         (
-                           existing().creatorId == request.auth.uid &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'updatedAt'])
-                         ) ||
-                         // Action: Member joins or leaves the group (own UID only)
-                         (
-                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'membersCount', 'updatedAt']) &&
-                           (
-                             (
-                               incoming().memberUids.size() == existing().memberUids.size() + 1 &&
-                               !(request.auth.uid in existing().memberUids) &&
-                               request.auth.uid in incoming().memberUids &&
-                               incoming().memberUids.hasAll(existing().memberUids)
-                             ) ||
-                             (
-                               incoming().memberUids.size() == existing().memberUids.size() - 1 &&
-                               (request.auth.uid in existing().memberUids) &&
-                               !(request.auth.uid in incoming().memberUids) &&
-                               existing().memberUids.hasAll(incoming().memberUids)
-                             )
-                           )
-                         )
-                       );
+       allow update: if isValidId(groupId) &&
+                        isSignedIn() &&
+                        isValidGroup(incoming()) &&
+                        incoming().creatorId == existing().creatorId &&
+                        incoming().createdAt == existing().createdAt &&
+                        (
+                          isAdmin() ||
+                          // Action: Creator edits group metadata, invite code, or pinned item
+                          (
+                            existing().creatorId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'inviteCode', 'pinnedNote', 'pinnedSlipId', 'pinnedSlipTitle', 'pinnedSlipOdds', 'pinnedSlipCode', 'pinnedByName', 'updatedAt'])
+                          ) ||
+                          // Action: Joined group members can pin/unpin a mkeka or betting tip like WhatsApp
+                          (
+                            request.auth.uid in existing().memberUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['pinnedNote', 'pinnedSlipId', 'pinnedSlipTitle', 'pinnedSlipOdds', 'pinnedSlipCode', 'pinnedByName', 'updatedAt'])
+                          ) ||
+                          // Action: Creator adds a registered member to the group
+                          (
+                            existing().creatorId == request.auth.uid &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'membersCount', 'updatedAt']) &&
+                            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                            incoming().memberUids.hasAll(existing().memberUids)
+                          ) ||
+                          // Action: Member joins or leaves the group (own UID only)
+                          (
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'membersCount', 'updatedAt']) &&
+                            (
+                              (
+                                incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                                !(request.auth.uid in existing().memberUids) &&
+                                request.auth.uid in incoming().memberUids &&
+                                incoming().memberUids.hasAll(existing().memberUids)
+                              ) ||
+                              (
+                                incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                                (request.auth.uid in existing().memberUids) &&
+                                !(request.auth.uid in incoming().memberUids) &&
+                                existing().memberUids.hasAll(incoming().memberUids)
+                              )
+                            )
+                          )
+                        );
 
       allow delete: if isValidId(groupId) && isSignedIn() && (existing().creatorId == request.auth.uid || isAdmin());
 
-      // --- Group Real-Time Chat Messages ---
+      // --- Group Real-Time Chat Messages (Text & Voice Notes) ---
       match /messages/{messageId} {
         allow get: if isValidId(groupId) && isValidId(messageId) && isSignedIn() && existing().visibility == 'PUBLIC';
         allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
@@ -307,12 +382,59 @@ service cloud.firestore {
                          isSignedIn() &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['groupId', 'userId', 'authorName', 'text', 'slipRefId', 'slipRefTitle', 'visibility', 'createdAt']) &&
-                         incoming().keys().hasOnly(['groupId', 'userId', 'authorName', 'text', 'slipRefId', 'slipRefTitle', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['groupId', 'userId', 'authorName', 'text', 'slipRefId', 'slipRefTitle', 'messageType', 'audioBase64', 'audioDurationSec', 'replyToMessageId', 'replyToAuthor', 'replyToText', 'tipTag', 'reactionsByUser', 'visibility', 'createdAt']) &&
+                         (!('reactionsByUser' in incoming()) || incoming().reactionsByUser.size() == 0) &&
                          isValidGroupMessage(incoming(), groupId) &&
                          exists(/databases/$(database)/documents/groups/$(groupId));
 
-        allow update: if false;
+        // Action: Any signed-in user toggles/updates only their own emoji reaction on a message
+        allow update: if isValidId(groupId) &&
+                         isValidId(messageId) &&
+                         isSignedIn() &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['reactionsByUser']) &&
+                         incoming().reactionsByUser is map &&
+                         incoming().reactionsByUser.size() <= 200 &&
+                         incoming().reactionsByUser.diff(existing().get('reactionsByUser', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                         (!(request.auth.uid in incoming().reactionsByUser) ||
+                           (incoming().reactionsByUser[request.auth.uid] is string &&
+                            incoming().reactionsByUser[request.auth.uid].size() >= 1 &&
+                            incoming().reactionsByUser[request.auth.uid].size() <= 8));
+
         allow delete: if isValidId(groupId) && isValidId(messageId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      }
+
+      // --- Group Quick Polls (Kura za Group) ---
+      match /polls/{pollId} {
+        allow get: if isValidId(groupId) && isValidId(pollId) && isSignedIn() && existing().visibility == 'PUBLIC';
+        allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+        allow create: if isValidId(groupId) &&
+                         isValidId(pollId) &&
+                         isSignedIn() &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().votesByUser.size() == 0 &&
+                         incoming().keys().hasAll(['groupId', 'userId', 'authorName', 'question', 'options', 'votesByUser', 'visibility', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['groupId', 'userId', 'authorName', 'question', 'options', 'votesByUser', 'visibility', 'createdAt', 'updatedAt']) &&
+                         isValidGroupPoll(incoming(), groupId) &&
+                         exists(/databases/$(database)/documents/groups/$(groupId));
+
+        allow update: if isValidId(groupId) &&
+                         isValidId(pollId) &&
+                         isSignedIn() &&
+                         isValidGroupPoll(incoming(), groupId) &&
+                         incoming().groupId == existing().groupId &&
+                         incoming().userId == existing().userId &&
+                         incoming().question == existing().question &&
+                         incoming().options == existing().options &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['votesByUser', 'updatedAt']) &&
+                         incoming().votesByUser.diff(existing().votesByUser).affectedKeys().hasOnly([request.auth.uid]) &&
+                         request.auth.uid in incoming().votesByUser &&
+                         incoming().votesByUser[request.auth.uid] is int &&
+                         incoming().votesByUser[request.auth.uid] >= 0 &&
+                         incoming().votesByUser[request.auth.uid] < existing().options.size();
+
+        allow delete: if isValidId(groupId) && isValidId(pollId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       }
     }
 
@@ -330,6 +452,69 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if isValidId(messageId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // --- Public Registered User Directory (no private emails/points) ---
+    match /directory/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'handle', 'favoriteTeam', 'visibility', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'favoriteTeam', 'visibility', 'updatedAt']) &&
+                       isValidDirectoryEntry(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'handle', 'favoriteTeam', 'visibility', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'favoriteTeam', 'visibility', 'updatedAt']) &&
+                       isValidDirectoryEntry(incoming(), userId);
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- Football News & AI Event Posts ---
+    match /newsPosts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn() && existing().visibility == 'PUBLIC';
+      allow list: if isSignedIn() && existing().visibility == 'PUBLIC';
+
+      allow create: if isValidId(postId) &&
+                       isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().likedByUserIds.size() == 0 &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'title', 'league', 'summary', 'eventType', 'imageBase64', 'aiGenerated', 'visibility', 'likedByUserIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'title', 'league', 'summary', 'eventType', 'imageBase64', 'aiGenerated', 'visibility', 'likedByUserIds', 'createdAt', 'updatedAt']) &&
+                       isValidNewsPost(incoming());
+
+      allow update: if isValidId(postId) &&
+                       isSignedIn() &&
+                       isValidNewsPost(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['likedByUserIds', 'updatedAt']) &&
+                           (
+                             (
+                               incoming().likedByUserIds.size() == existing().likedByUserIds.size() + 1 &&
+                               !(request.auth.uid in existing().likedByUserIds) &&
+                               request.auth.uid in incoming().likedByUserIds &&
+                               incoming().likedByUserIds.hasAll(existing().likedByUserIds)
+                             ) ||
+                             (
+                               incoming().likedByUserIds.size() == existing().likedByUserIds.size() - 1 &&
+                               (request.auth.uid in existing().likedByUserIds) &&
+                               !(request.auth.uid in incoming().likedByUserIds) &&
+                               existing().likedByUserIds.hasAll(incoming().likedByUserIds)
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isValidId(postId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
     }
 
     // --- Legacy Community Posts ---

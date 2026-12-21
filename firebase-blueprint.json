@@ -65,6 +65,13 @@
         "name": { "type": "string", "description": "Group name (1-60 chars)." },
         "description": { "type": "string", "description": "Group description (0-300 chars)." },
         "category": { "type": "string", "description": "Group focus category (1-40 chars)." },
+        "inviteCode": { "type": "string", "description": "Optional shareable invite code (4-20 chars)." },
+        "pinnedNote": { "type": "string", "description": "Optional pinned group announcement or betting tip (0-240 chars)." },
+        "pinnedSlipId": { "type": "string", "description": "Optional pinned betting slip ID (0-128 chars)." },
+        "pinnedSlipTitle": { "type": "string", "description": "Optional pinned betting slip title (0-100 chars)." },
+        "pinnedSlipOdds": { "type": "string", "description": "Optional pinned betting slip odds label (0-20 chars)." },
+        "pinnedSlipCode": { "type": "string", "description": "Optional pinned betting slip booking code (0-60 chars)." },
+        "pinnedByName": { "type": "string", "description": "Optional display name of user who pinned the current note or slip (0-60 chars)." },
         "memberUids": { "type": "array", "description": "UIDs of joined members (max 200)." },
         "membersCount": { "type": "integer", "description": "Number of members in the group." },
         "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
@@ -72,6 +79,40 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
       },
       "required": ["creatorId", "name", "description", "category", "memberUids", "membersCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "UserDirectory": {
+      "title": "UserDirectory",
+      "description": "Public searchable directory entry for registered users so group creators can add members.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Public display name (1-60 chars)." },
+        "handle": { "type": "string", "description": "Public @handle (1-40 chars)." },
+        "favoriteTeam": { "type": "string", "description": "Favorite club name (1-60 chars)." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "displayName", "handle", "favoriteTeam", "visibility", "updatedAt"]
+    },
+    "FootballNewsPost": {
+      "title": "FootballNewsPost",
+      "description": "Social football news / match event post with optional AI-generated artwork.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Publisher Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Publisher display name (1-60 chars)." },
+        "title": { "type": "string", "description": "Headline (1-120 chars)." },
+        "league": { "type": "string", "description": "League or competition label (1-60 chars)." },
+        "summary": { "type": "string", "description": "Short news summary (1-800 chars)." },
+        "eventType": { "type": "string", "description": "Event category label (1-40 chars)." },
+        "imageBase64": { "type": "string", "description": "Optional compressed JPEG image encoded in base64 (max 250000 chars)." },
+        "aiGenerated": { "type": "boolean", "description": "Whether the post was created using Firebase AI Logic." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "likedByUserIds": { "type": "array", "description": "UIDs who liked this news post (max 200)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["userId", "authorName", "title", "league", "summary", "eventType", "imageBase64", "aiGenerated", "visibility", "likedByUserIds", "createdAt", "updatedAt"]
     },
     "GroupMessage": {
       "title": "GroupMessage",
@@ -84,10 +125,35 @@
         "text": { "type": "string", "description": "Message body (1-500 chars)." },
         "slipRefId": { "type": "string", "description": "Optional referenced slip ID (0-128 chars)." },
         "slipRefTitle": { "type": "string", "description": "Optional referenced slip title (0-100 chars)." },
+        "messageType": { "type": "string", "enum": ["TEXT", "VOICE", "SLIP"], "description": "Message format." },
+        "audioBase64": { "type": "string", "description": "Optional base64-encoded AAC voice note (max 180000 chars)." },
+        "audioDurationSec": { "type": "integer", "description": "Optional voice note duration in seconds (0-60)." },
+        "replyToMessageId": { "type": "string", "description": "Optional quoted message ID (0-128 chars)." },
+        "replyToAuthor": { "type": "string", "description": "Optional quoted message author name (0-60 chars)." },
+        "replyToText": { "type": "string", "description": "Optional quoted message snippet (0-160 chars)." },
+        "tipTag": { "type": "string", "description": "Optional betting tip label such as Moto or Salama (0-30 chars)." },
+        "reactionsByUser": { "type": "object", "description": "Optional map of user UID to emoji reaction string." },
         "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
       },
       "required": ["groupId", "userId", "authorName", "text", "slipRefId", "slipRefTitle", "visibility", "createdAt"]
+    },
+    "GroupPoll": {
+      "title": "GroupPoll",
+      "description": "Quick community poll inside a betting group.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "description": "Parent group ID." },
+        "userId": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Creator display name." },
+        "question": { "type": "string", "description": "Poll question (1-140 chars)." },
+        "options": { "type": "array", "description": "2 to 4 answer options." },
+        "votesByUser": { "type": "object", "description": "Map of voter UID to selected option index." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Query alignment visibility field." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["groupId", "userId", "authorName", "question", "options", "votesByUser", "visibility", "createdAt", "updatedAt"]
     },
     "LoungeMessage": {
       "title": "LoungeMessage",
@@ -158,11 +224,23 @@
     },
     "/groups/{groupId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/GroupMessage" },
-      "description": "Real-time group chat messages."
+      "description": "Real-time group chat messages (text and voice notes)."
+    },
+    "/groups/{groupId}/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/GroupPoll" },
+      "description": "Quick polls inside a betting group."
     },
     "/loungeMessages/{messageId}": {
       "schema": { "$ref": "#/entities/LoungeMessage" },
       "description": "General community chat messages (Ukumbi Mkuu)."
+    },
+    "/directory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectory" },
+      "description": "Public registered user directory for adding members to betting groups."
+    },
+    "/newsPosts/{postId}": {
+      "schema": { "$ref": "#/entities/FootballNewsPost" },
+      "description": "Football news and event posts with optional AI-generated images."
     },
     "/posts/{postId}": {
       "schema": { "$ref": "#/entities/CommunityPost" },

@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.remote.BettingGroup
 import com.example.data.remote.BettingSlip
 import com.example.data.remote.CloudUserProfile
+import com.example.data.remote.DirectoryUser
+import com.example.data.remote.FootballNewsPost
 import com.example.data.remote.GroupMessage
+import com.example.data.remote.GroupPoll
 import com.example.data.remote.LoungeMessage
 import com.example.data.remote.MikekaRepository
 import com.example.data.remote.SlipComment
@@ -28,8 +31,15 @@ import kotlinx.coroutines.launch
 enum class MikekaTab {
     MIKEKA,
     GROUPS,
+    AI,
     CHAT,
     PROFILE
+}
+
+enum class FeedTab {
+    ALL,
+    MIKEKA,
+    NEWS
 }
 
 enum class SlipFilter {
@@ -42,12 +52,15 @@ enum class SlipFilter {
 data class MikekaUiState(
     val uid: String = "",
     val selectedTab: MikekaTab = MikekaTab.MIKEKA,
+    val selectedFeedTab: FeedTab = FeedTab.ALL,
     val appLanguage: AppLanguage = AppLanguage.SW,
     val profile: CloudUserProfile? = null,
     val fallbackDisplayName: String = "Mdau wa Mikeka",
     val fallbackEmail: String = "",
     val slips: List<BettingSlip> = emptyList(),
+    val newsPosts: List<FootballNewsPost> = emptyList(),
     val groups: List<BettingGroup> = emptyList(),
+    val directoryUsers: List<DirectoryUser> = emptyList(),
     val loungeMessages: List<LoungeMessage> = emptyList(),
     val slipFilter: SlipFilter = SlipFilter.ALL,
     val slipSearchQuery: String = "",
@@ -57,6 +70,7 @@ data class MikekaUiState(
     val activeSlipForComments: BettingSlip? = null,
     val slipComments: List<SlipComment> = emptyList(),
     val groupMessages: List<GroupMessage> = emptyList(),
+    val groupPolls: List<GroupPoll> = emptyList(),
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
     val bannerMessage: String? = null
@@ -100,10 +114,23 @@ data class MikekaUiState(
                 statusOk && searchOk
             }
         }
+
+    val filteredNews: List<FootballNewsPost>
+        get() {
+            val q = slipSearchQuery.trim()
+            return newsPosts.filter { post ->
+                q.isEmpty() ||
+                    post.title.contains(q, ignoreCase = true) ||
+                    post.league.contains(q, ignoreCase = true) ||
+                    post.summary.contains(q, ignoreCase = true) ||
+                    post.eventType.contains(q, ignoreCase = true)
+            }
+        }
 }
 
 private data class LocalNavState(
     val selectedTab: MikekaTab = MikekaTab.MIKEKA,
+    val selectedFeedTab: FeedTab = FeedTab.ALL,
     val slipFilter: SlipFilter = SlipFilter.ALL,
     val slipSearchQuery: String = "",
     val showMyGroupsOnly: Boolean = false,
@@ -167,6 +194,20 @@ class MikekaViewModel(
             emit(emptyList())
         }
 
+    private val directoryFlow = repository.observeDirectory(uid)
+        .catch { err ->
+            val msg = extractFirestoreErrorMessage(err, "Imeshindwa kupakia orodha ya watumiaji.")
+            navState.value = navState.value.copy(streamError = msg)
+            emit(emptyList())
+        }
+
+    private val newsFlow = repository.observeNewsPosts(uid)
+        .catch { err ->
+            val msg = extractFirestoreErrorMessage(err, "Imeshindwa kupakia habari.")
+            navState.value = navState.value.copy(streamError = msg)
+            emit(emptyList())
+        }
+
     private val groupMessagesFlow = activeGroupIdFlow.flatMapLatest { gid ->
         if (gid.isNullOrBlank()) {
             flowOf(emptyList())
@@ -193,6 +234,19 @@ class MikekaViewModel(
         }
     }
 
+    private val groupPollsFlow = activeGroupIdFlow.flatMapLatest { gid ->
+        if (gid.isNullOrBlank()) {
+            flowOf(emptyList())
+        } else {
+            repository.observeGroupPolls(uid, gid)
+                .catch { err ->
+                    val msg = extractFirestoreErrorMessage(err, "Imeshindwa kupakia kura za group.")
+                    navState.value = navState.value.copy(streamError = msg)
+                    emit(emptyList())
+                }
+        }
+    }
+
     private val baseDataFlow = combine(
         profileFlow,
         slipsFlow,
@@ -202,18 +256,27 @@ class MikekaViewModel(
         BaseCloudBundle(profile, slips, groups, lounge)
     }
 
+    private val communityExtraFlow = combine(
+        directoryFlow,
+        newsFlow
+    ) { directory, news ->
+        directory to news
+    }
+
     private val subDataFlow = combine(
         groupMessagesFlow,
-        slipCommentsFlow
-    ) { groupMsgs, slipComments ->
-        groupMsgs to slipComments
+        slipCommentsFlow,
+        groupPollsFlow
+    ) { groupMsgs, slipComments, polls ->
+        Triple(groupMsgs, slipComments, polls)
     }
 
     val uiState: StateFlow<MikekaUiState> = combine(
         navState,
         baseDataFlow,
+        communityExtraFlow,
         subDataFlow
-    ) { nav, base, sub ->
+    ) { nav, base, extra, sub ->
         val resolvedLang = nav.overrideLanguage
             ?: AppLanguage.fromCode(base.profile?.language)
         val activeSlip = nav.activeSlipIdForComments?.let { id ->
@@ -222,12 +285,15 @@ class MikekaViewModel(
         MikekaUiState(
             uid = uid,
             selectedTab = nav.selectedTab,
+            selectedFeedTab = nav.selectedFeedTab,
             appLanguage = resolvedLang,
             profile = base.profile,
             fallbackDisplayName = initialDisplayName.ifBlank { "Mdau wa Mikeka" },
             fallbackEmail = initialEmail,
             slips = base.slips,
+            newsPosts = extra.second,
             groups = base.groups,
+            directoryUsers = extra.first,
             loungeMessages = base.lounge,
             slipFilter = nav.slipFilter,
             slipSearchQuery = nav.slipSearchQuery,
@@ -237,6 +303,7 @@ class MikekaViewModel(
             activeSlipForComments = activeSlip,
             slipComments = sub.second,
             groupMessages = sub.first,
+            groupPolls = sub.third,
             isLoading = false,
             errorMessage = nav.streamError,
             bannerMessage = nav.bannerMessage
@@ -266,6 +333,10 @@ class MikekaViewModel(
         if (tab == MikekaTab.CHAT) {
             activeGroupIdFlow.value = navState.value.selectedChatGroupId
         }
+    }
+
+    fun selectFeedTab(tab: FeedTab) {
+        navState.value = navState.value.copy(selectedFeedTab = tab)
     }
 
     fun setSlipFilter(filter: SlipFilter) {
@@ -403,7 +474,17 @@ class MikekaViewModel(
                 groupName = groupName
             )
             _isBusy.value = false
-            result.onSuccess {
+            result.onSuccess { newSlipId ->
+                if (groupId.isNotBlank()) {
+                    repository.sendGroupSlipMessage(
+                        groupId = groupId,
+                        authorName = uiState.value.displayName,
+                        slipId = newSlipId,
+                        slipTitle = title,
+                        commentText = note,
+                        tipTag = "Mkeka Mpya"
+                    )
+                }
                 onDone()
                 showBanner(if (uiState.value.appLanguage == AppLanguage.SW) "Mkeka umetumwa!" else "Slip published!")
             }.onFailure { err ->
@@ -465,6 +546,8 @@ class MikekaViewModel(
         }
     }
 
+    // --- Groups & Invites ---
+
     fun createGroup(name: String, description: String, category: String, onDone: (String) -> Unit = {}) {
         if (name.isBlank()) {
             showBanner(if (uiState.value.appLanguage == AppLanguage.SW) "Andika jina la group." else "Enter a group name.")
@@ -479,6 +562,57 @@ class MikekaViewModel(
                 onDone(newId)
             }.onFailure { err ->
                 showBanner(err.localizedMessage ?: "Imeshindwa kuunda group.")
+            }
+        }
+    }
+
+    fun addMemberToGroup(groupId: String, targetUserId: String, targetName: String) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.addMemberToGroup(groupId, targetUserId)
+                .onSuccess { added ->
+                    val msg = if (added) {
+                        if (sw) "$targetName ameongezwa kwenye group!" else "$targetName added to group!"
+                    } else {
+                        if (sw) "$targetName tayari yupo kwenye group." else "$targetName is already a member."
+                    }
+                    showBanner(msg)
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kuongeza mwanachama." else "Failed to add member."
+                    )
+                }
+        }
+    }
+
+    fun regenerateInviteCode(groupId: String) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.regenerateGroupInviteCode(groupId)
+                .onSuccess { code ->
+                    showBanner(if (sw) "Kodi mpya ya mwaliko: $code" else "New invite code: $code")
+                }
+                .onFailure { err ->
+                    showBanner(err.localizedMessage ?: if (sw) "Imeshindwa kubadili kodi." else "Failed to refresh code.")
+                }
+        }
+    }
+
+    fun joinGroupByInvite(rawCodeOrLink: String, onJoined: (BettingGroup) -> Unit = {}) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            val result = repository.joinGroupByInviteCode(rawCodeOrLink)
+            _isBusy.value = false
+            result.onSuccess { group ->
+                openGroup(group.id)
+                showBanner(if (sw) "Umejiunga na ${group.name}!" else "Joined ${group.name}!")
+                onJoined(group)
+            }.onFailure { err ->
+                showBanner(
+                    err.localizedMessage ?: if (sw) "Kodi au link ya mwaliko si sahihi." else "Invalid invite code or link."
+                )
             }
         }
     }
@@ -520,13 +654,212 @@ class MikekaViewModel(
         }
     }
 
-    fun sendGroupMessage(groupId: String, text: String, onDone: () -> Unit = {}) {
+    fun sendGroupMessage(
+        groupId: String,
+        text: String,
+        replyToMessageId: String = "",
+        replyToAuthor: String = "",
+        replyToText: String = "",
+        tipTag: String = "",
+        onDone: () -> Unit = {}
+    ) {
         if (text.isBlank()) return
         viewModelScope.launch {
-            repository.sendGroupMessage(groupId, uiState.value.displayName, text)
+            repository.sendGroupMessage(
+                groupId = groupId,
+                authorName = uiState.value.displayName,
+                text = text,
+                replyToMessageId = replyToMessageId,
+                replyToAuthor = replyToAuthor,
+                replyToText = replyToText,
+                tipTag = tipTag
+            )
                 .onSuccess { onDone() }
                 .onFailure { err ->
                     showBanner(err.localizedMessage ?: "Imeshindwa kutuma ujumbe.")
+                }
+        }
+    }
+
+    fun sendGroupSlipMessage(
+        groupId: String,
+        slip: BettingSlip,
+        commentText: String = "",
+        tipTag: String = "",
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.sendGroupSlipMessage(
+                groupId = groupId,
+                authorName = uiState.value.displayName,
+                slipId = slip.id,
+                slipTitle = slip.title,
+                commentText = commentText.ifBlank { slip.note },
+                tipTag = tipTag
+            )
+                .onSuccess {
+                    onDone()
+                    showBanner(if (sw) "Mkeka umetumwa kwenye gumzo!" else "Slip shared in chat!")
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kutuma mkeka." else "Failed to share slip."
+                    )
+                }
+        }
+    }
+
+    fun toggleGroupMessageReaction(groupId: String, messageId: String, emoji: String) {
+        viewModelScope.launch {
+            repository.toggleGroupMessageReaction(groupId, messageId, emoji)
+                .onFailure { err ->
+                    showBanner(err.localizedMessage ?: "Imeshindwa kuweka reaction.")
+                }
+        }
+    }
+
+    fun deleteGroupMessage(groupId: String, messageId: String) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.deleteGroupMessage(groupId, messageId)
+                .onSuccess {
+                    showBanner(if (sw) "Ujumbe umefutwa." else "Message deleted.")
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kufuta ujumbe." else "Failed to delete message."
+                    )
+                }
+        }
+    }
+
+    fun sendGroupVoiceMessage(
+        groupId: String,
+        audioBase64: String,
+        durationSec: Int,
+        replyToMessageId: String = "",
+        replyToAuthor: String = "",
+        replyToText: String = "",
+        onDone: () -> Unit = {}
+    ) {
+        if (audioBase64.isBlank()) return
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.sendGroupVoiceMessage(
+                groupId = groupId,
+                authorName = uiState.value.displayName,
+                audioBase64 = audioBase64,
+                durationSec = durationSec,
+                replyToMessageId = replyToMessageId,
+                replyToAuthor = replyToAuthor,
+                replyToText = replyToText
+            )
+                .onSuccess { onDone() }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kutuma voice note." else "Failed to send voice note."
+                    )
+                }
+        }
+    }
+
+    fun updateGroupPinnedNote(groupId: String, note: String) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.updateGroupPinnedNote(groupId, note, uiState.value.displayName)
+                .onSuccess {
+                    val msg = if (note.isBlank()) {
+                        if (sw) "Tangazo la juu limeondolewa." else "Pinned note cleared."
+                    } else {
+                        if (sw) "Tangazo la group limebandikwa juu!" else "Pinned note updated!"
+                    }
+                    showBanner(msg)
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kuhifadhi tangazo." else "Failed to save pinned note."
+                    )
+                }
+        }
+    }
+
+    fun pinSlipInGroup(groupId: String, slip: BettingSlip) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.pinSlipInGroup(groupId, slip, uiState.value.displayName)
+                .onSuccess {
+                    showBanner(
+                        if (sw) "Mkeka \"${slip.title}\" umebandikwa juu!" else "Pinned \"${slip.title}\" to top!"
+                    )
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kubandika mkeka." else "Failed to pin slip."
+                    )
+                }
+        }
+    }
+
+    fun clearGroupPin(groupId: String) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.clearGroupPin(groupId)
+                .onSuccess {
+                    showBanner(if (sw) "Kipini kimeondolewa." else "Unpinned.")
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kuondoa kipini." else "Failed to unpin."
+                    )
+                }
+        }
+    }
+
+    fun createGroupPoll(
+        groupId: String,
+        question: String,
+        options: List<String>,
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.createGroupPoll(groupId, uiState.value.displayName, question, options)
+                .onSuccess {
+                    onDone()
+                    showBanner(if (sw) "Kura imeundwa!" else "Poll created!")
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kuunda kura." else "Failed to create poll."
+                    )
+                }
+        }
+    }
+
+    fun voteGroupPoll(groupId: String, pollId: String, optionIndex: Int) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.voteGroupPoll(groupId, pollId, optionIndex)
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kupiga kura." else "Failed to cast vote."
+                    )
+                }
+        }
+    }
+
+    fun deleteGroupPoll(groupId: String, pollId: String) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.deleteGroupPoll(groupId, pollId)
+                .onSuccess {
+                    showBanner(if (sw) "Kura imefutwa." else "Poll deleted.")
+                }
+                .onFailure { err ->
+                    showBanner(
+                        err.localizedMessage ?: if (sw) "Imeshindwa kufuta kura." else "Failed to delete poll."
+                    )
                 }
         }
     }
@@ -538,6 +871,61 @@ class MikekaViewModel(
                 .onSuccess { onDone() }
                 .onFailure { err ->
                     showBanner(err.localizedMessage ?: "Imeshindwa kutuma ujumbe.")
+                }
+        }
+    }
+
+    // --- Football News & AI Event Posts ---
+
+    fun publishNewsPost(
+        title: String,
+        league: String,
+        summary: String,
+        eventType: String,
+        imageBase64: String,
+        aiGenerated: Boolean,
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            val result = repository.publishNewsPost(
+                authorName = uiState.value.displayName,
+                title = title,
+                league = league,
+                summary = summary,
+                eventType = eventType,
+                imageBase64 = imageBase64,
+                aiGenerated = aiGenerated
+            )
+            _isBusy.value = false
+            result.onSuccess {
+                onDone()
+                showBanner(if (sw) "Tangazo la habari limechapishwa!" else "News post published!")
+            }.onFailure { err ->
+                showBanner(err.localizedMessage ?: if (sw) "Imeshindwa kuchapisha habari." else "Failed to publish news.")
+            }
+        }
+    }
+
+    fun toggleNewsLike(post: FootballNewsPost) {
+        viewModelScope.launch {
+            repository.toggleNewsLike(post)
+                .onFailure { err ->
+                    showBanner(err.localizedMessage ?: "Imeshindwa kupenda habari.")
+                }
+        }
+    }
+
+    fun deleteNewsPost(postId: String) {
+        viewModelScope.launch {
+            val sw = uiState.value.appLanguage == AppLanguage.SW
+            repository.deleteNewsPost(postId)
+                .onSuccess {
+                    showBanner(if (sw) "Habari imefutwa." else "News post deleted.")
+                }
+                .onFailure { err ->
+                    showBanner(err.localizedMessage ?: if (sw) "Imeshindwa kufuta habari." else "Failed to delete news.")
                 }
         }
     }

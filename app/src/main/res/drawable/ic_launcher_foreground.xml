@@ -1,8 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_odds24_fg"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Tilted betting slip card centered strictly inside 66dp safe zone (21..87) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-8">
+        <!-- Slip body with notched top/bottom feel -->
+        <path
+            android:fillColor="#00E676"
+            android:pathData="M34,27 C34,24.8 35.8,23 38,23 L70,23 C72.2,23 74,24.8 74,27 L74,77 C74,79.2 72.2,81 70,81 L65,77.5 L59.5,81 L54,77.5 L48.5,81 L43,77.5 L38,81 C35.8,81 34,79.2 34,77 Z" />
+        <!-- Clean pick lines on the slip -->
+        <path
+            android:fillColor="#07131E"
+            android:pathData="M42,35h24v4.5h-24z" />
+        <path
+            android:fillColor="#07131E"
+            android:pathData="M42,45.5h24v4.5h-24z" />
+        <path
+            android:fillColor="#07131E"
+            android:pathData="M42,56h16v4.5h-16z" />
+    </group>
+    <!-- Gold winning tick badge at bottom-right inside safe zone -->
+    <path
+        android:fillColor="#07131E"
+        android:pathData="M68,69m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:fillColor="#FFB300"
+        android:pathData="M68,69m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <path
+        android:fillColor="#07131E"
+        android:pathData="M65.8,74.2 L61.2,69.6 L63.3,67.5 L65.8,70.0 L72.7,63.1 L74.8,65.2 Z" />
+</vector>

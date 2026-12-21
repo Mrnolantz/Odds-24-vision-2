@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D1117" />
+  <title>ODDS 24 — Mikeka &amp; Magroup</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Setup Notice when firebase-config.js is not configured yet -->
+    <section id="setup-view" class="centered-view hidden">
+      <div class="card setup-card">
+        <img src="./icon.svg" alt="ODDS 24" class="brand-logo" />
+        <h1>ODDS 24 PWA</h1>
+        <p class="muted">
+          PWA iko tayari kuunganishwa na database ileile ya Android
+          (<code>gen-lang-client-0139397408</code>) bila kubadilisha
+          <code>firestore.rules</code>.
+        </p>
+        <ol class="setup-steps">
+          <li>Fungua Firebase Console &rarr; Project Settings &rarr; Add Web App (<code>&lt;/&gt;</code>).</li>
+          <li>Nakili <code>pwa/firebase-config.example.js</code> liwe <code>pwa/firebase-config.js</code>.</li>
+          <li>Weka <code>apiKey</code> na <code>appId</code> ya Web App kisha fungua upya ukurasa huu.</li>
+        </ol>
+        <p class="small muted">Au weka config moja kwa moja hapa kwenye kifaa hiki (localStorage):</p>
+        <form id="inline-config-form" class="stack-form">
+          <input id="cfg-api-key" type="text" placeholder="Firebase Web apiKey" required />
+          <input id="cfg-app-id" type="text" placeholder="Firebase Web appId (1:299589069367:web:...)" required />
+          <button type="submit" class="btn btn-primary">Unganisha Sasa</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Auth View -->
+    <section id="auth-view" class="centered-view hidden">
+      <div class="card auth-card">
+        <img src="./icon.svg" alt="ODDS 24" class="brand-logo" />
+        <h1>Karibu ODDS 24</h1>
+        <p class="muted">Mikeka • Magroup ya WhatsApp • Voice Notes • Kura</p>
+
+        <div class="segmented" role="tablist">
+          <button type="button" id="auth-tab-signin" class="seg-btn active">Ingia</button>
+          <button type="button" id="auth-tab-register" class="seg-btn">Jisajili</button>
+        </div>
+
+        <form id="auth-form" class="stack-form">
+          <input id="auth-name" type="text" placeholder="Jina lako" maxlength="60" class="hidden" />
+          <input id="auth-email" type="email" placeholder="Barua pepe (Email)" required autocomplete="email" />
+          <input id="auth-password" type="password" placeholder="Nenosiri (angalau herufi 6)" required minlength="6" autocomplete="current-password" />
+          <button type="submit" id="auth-submit-btn" class="btn btn-primary">Ingia</button>
+        </form>
+        <p id="auth-error" class="error-text hidden"></p>
+        <p class="small muted footnote">
+          Hii ni jamii ya kushiriki mikeka na tips za soka pekee — hakuna malipo wala kuweka dau ndani ya app.
+        </p>
+      </div>
+    </section>
+
+    <!-- Main App Shell -->
+    <div id="main-view" class="main-layout hidden">
+      <header id="top-header" class="top-header">
+        <div class="header-inner">
+          <span class="brand-wordmark">ODDS <span>24</span></span>
+          <div class="header-actions">
+            <button type="button" id="btn-install-pwa" class="btn btn-outline btn-sm hidden">Sakinisha</button>
+            <button type="button" id="btn-open-post-slip" class="btn btn-primary btn-sm">+ Mkeka</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Feed Screen -->
+      <main id="tab-feed" class="tab-panel">
+        <div class="filter-bar">
+          <button type="button" data-filter="ALL" class="chip active">Zote</button>
+          <button type="button" data-filter="PENDING" class="chip">Inapumua</button>
+          <button type="button" data-filter="WON" class="chip">Imetiki</button>
+          <button type="button" data-filter="LOST" class="chip">Imechana</button>
+        </div>
+        <div id="slips-list" class="list-stack"></div>
+      </main>
+
+      <!-- Groups List Screen -->
+      <main id="tab-groups" class="tab-panel hidden">
+        <div class="toolbar-row">
+          <h2>Magroup</h2>
+          <div class="row-gap">
+            <button type="button" id="btn-open-join-code" class="btn btn-outline btn-sm">Kodi</button>
+            <button type="button" id="btn-open-create-group" class="btn btn-primary btn-sm">+ Unda</button>
+          </div>
+        </div>
+        <div class="underline-tabs">
+          <button type="button" id="groups-tab-all" class="u-tab active">Yote</button>
+          <button type="button" id="groups-tab-mine" class="u-tab">Yangu</button>
+        </div>
+        <div id="groups-list" class="list-stack"></div>
+      </main>
+
+      <!-- Group Detail (WhatsApp-style) -->
+      <section id="group-detail-view" class="group-detail hidden">
+        <header class="group-header">
+          <button type="button" id="btn-group-back" class="icon-btn" aria-label="Rudi">&larr;</button>
+          <div class="group-header-meta">
+            <h2 id="gd-name">Group</h2>
+            <p id="gd-subtitle" class="small cyan"></p>
+          </div>
+          <button type="button" id="btn-group-invite" class="icon-btn" aria-label="Alika" title="Alika / Kodi">&#43;</button>
+          <button type="button" id="btn-group-membership" class="btn btn-primary btn-sm">Jiunge</button>
+        </header>
+
+        <div class="underline-tabs">
+          <button type="button" data-gsub="chat" class="u-tab active">Gumzo</button>
+          <button type="button" data-gsub="slips" class="u-tab">Mikeka</button>
+          <button type="button" data-gsub="polls" class="u-tab">Kura</button>
+        </div>
+
+        <div id="gd-pin-bar" class="pin-bar hidden"></div>
+
+        <!-- Chat Subtab -->
+        <div id="gd-chat-pane" class="chat-pane">
+          <div id="gd-messages" class="chat-stream"></div>
+          <div id="gd-reply-bar" class="reply-preview hidden"></div>
+          <div id="gd-record-bar" class="record-bar hidden">
+            <span class="rec-dot"></span>
+            <span id="gd-record-timer" class="mono">Inarekodi 0:00 / 0:20</span>
+            <button type="button" id="btn-voice-cancel" class="btn btn-outline btn-sm">Ghairi</button>
+            <button type="button" id="btn-voice-send" class="btn btn-primary btn-sm">Tuma</button>
+          </div>
+          <form id="gd-chat-form" class="chat-composer">
+            <button type="button" id="btn-chat-attach" class="icon-btn accent" aria-label="Tuma Mkeka au Kura">+</button>
+            <input id="gd-chat-input" type="text" maxlength="500" placeholder="Andika ujumbe au tip..." />
+            <button type="button" id="btn-voice-start" class="icon-btn cyan" aria-label="Rekodi voice note">&#127908;</button>
+            <button type="submit" id="btn-chat-send" class="icon-btn accent" aria-label="Tuma">&#10148;</button>
+          </form>
+        </div>
+
+        <!-- Group Slips Subtab -->
+        <div id="gd-slips-pane" class="sub-scroll hidden">
+          <div id="gd-slips-list" class="list-stack"></div>
+        </div>
+
+        <!-- Group Polls Subtab -->
+        <div id="gd-polls-pane" class="sub-scroll hidden">
+          <div class="toolbar-row compact">
+            <span class="small muted">Kura za Haraka</span>
+            <button type="button" id="btn-open-create-poll" class="btn btn-primary btn-sm">+ Unda Kura</button>
+          </div>
+          <div id="gd-polls-list" class="list-stack"></div>
+        </div>
+      </section>
+
+      <!-- Lounge Chat Screen -->
+      <main id="tab-lounge" class="tab-panel hidden lounge-panel">
+        <div class="toolbar-row compact">
+          <div>
+            <h2>Ukumbi Mkuu</h2>
+            <p class="small muted">Gumzo la wazi kwa wadau wote</p>
+          </div>
+        </div>
+        <div id="lounge-messages" class="chat-stream"></div>
+        <form id="lounge-form" class="chat-composer">
+          <input id="lounge-input" type="text" maxlength="500" placeholder="Andika ujumbe..." required />
+          <button type="submit" class="icon-btn accent" aria-label="Tuma">&#10148;</button>
+        </form>
+      </main>
+
+      <!-- Profile Screen -->
+      <main id="tab-profile" class="tab-panel hidden">
+        <div class="card profile-card">
+          <div id="profile-avatar" class="avatar-lg">M</div>
+          <h2 id="profile-name">Mdau</h2>
+          <p id="profile-email" class="small muted"></p>
+          <div class="stats-row">
+            <div class="stat"><strong id="stat-slips">0</strong><span class="small muted">Mikeka</span></div>
+            <div class="stat"><strong id="stat-groups">0</strong><span class="small muted">Magroup</span></div>
+            <div class="stat"><strong id="stat-won">0</strong><span class="small muted">Imetiki</span></div>
+          </div>
+          <button type="button" id="btn-sign-out" class="btn btn-danger">Toka Akaunti</button>
+        </div>
+      </main>
+
+      <!-- Bottom Navigation -->
+      <nav id="bottom-nav" class="bottom-nav" aria-label="Urambazaji">
+        <button type="button" data-tab="feed" class="nav-btn active">Mikeka</button>
+        <button type="button" data-tab="groups" class="nav-btn">Magroup</button>
+        <button type="button" data-tab="lounge" class="nav-btn">Gumzo</button>
+        <button type="button" data-tab="profile" class="nav-btn">Wasifu</button>
+      </nav>
+    </div>
+
+    <!-- Modal Host -->
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div id="modal-sheet" class="modal-sheet"></div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

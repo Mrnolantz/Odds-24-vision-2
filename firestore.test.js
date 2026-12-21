@@ -231,3 +231,263 @@ test("Lounge messages: create, list with visibility filter, delete own only", as
   await assertFails(bobDb.collection("loungeMessages").doc("lm_1").delete());
   await assertSucceeds(aliceDb.collection("loungeMessages").doc("lm_1").delete());
 });
+
+test("Directory, creator add-member with inviteCode, and newsPosts rules", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  // Directory: owner writes own entry, others list with PUBLIC filter
+  await assertSucceeds(
+    bobDb.collection("directory").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Bob Mchambuzi",
+      handle: "@bob",
+      favoriteTeam: "Arsenal",
+      visibility: "PUBLIC",
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("directory").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Spoof",
+      handle: "@spoof",
+      favoriteTeam: "None",
+      visibility: "PUBLIC",
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("directory").where("visibility", "==", "PUBLIC").get());
+
+  // Group with inviteCode + creator adds Bob directly
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_inv").set(
+      sampleGroup(ALICE_UID, { inviteCode: "ODDS-9K2P" })
+    )
+  );
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_inv").update({
+      memberUids: [ALICE_UID, BOB_UID],
+      membersCount: 2,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // News post create, query, like own UID, delete own only
+  await assertSucceeds(
+    aliceDb.collection("newsPosts").doc("np_1").set({
+      userId: ALICE_UID,
+      authorName: "Alice",
+      title: "Arsenal Washinda Ligi",
+      league: "Premier League",
+      summary: "Ushindi muhimu ugenini ukiimarisha nafasi yao kileleni.",
+      eventType: "Matokeo & Tukio",
+      imageBase64: "",
+      aiGenerated: true,
+      visibility: "PUBLIC",
+      likedByUserIds: [],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(bobDb.collection("newsPosts").where("visibility", "==", "PUBLIC").get());
+  await assertFails(bobDb.collection("newsPosts").get());
+  await assertSucceeds(
+    bobDb.collection("newsPosts").doc("np_1").update({
+      likedByUserIds: [BOB_UID],
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(bobDb.collection("newsPosts").doc("np_1").delete());
+  await assertSucceeds(aliceDb.collection("newsPosts").doc("np_1").delete());
+});
+
+test("Group voice notes, pinnedNote, and polls rules", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_rich").set(
+      sampleGroup(ALICE_UID, { inviteCode: "ODDS-77AA", pinnedNote: "Wekeni mikeka kabla ya saa 12 jioni!" })
+    )
+  );
+
+  // Only creator can update pinnedNote
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_rich").update({
+      pinnedNote: "Changamoto ya wikiendi imeanza!",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("groups").doc("grp_rich").update({
+      pinnedNote: "Hijack",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Voice note message allowed with audioBase64 & empty text
+  await assertSucceeds(
+    bobDb.collection("groups").doc("grp_rich").collection("messages").doc("vm_1").set({
+      groupId: "grp_rich",
+      userId: BOB_UID,
+      authorName: "Bob",
+      text: "",
+      slipRefId: "",
+      slipRefTitle: "",
+      messageType: "VOICE",
+      audioBase64: "AAAAFGZ0eXBNNEEg",
+      audioDurationSec: 5,
+      visibility: "PUBLIC",
+      createdAt: ts,
+    })
+  );
+  // Voice note without audioBase64 rejected
+  await assertFails(
+    bobDb.collection("groups").doc("grp_rich").collection("messages").doc("vm_bad").set({
+      groupId: "grp_rich",
+      userId: BOB_UID,
+      authorName: "Bob",
+      text: "",
+      slipRefId: "",
+      slipRefTitle: "",
+      messageType: "VOICE",
+      audioBase64: "",
+      audioDurationSec: 5,
+      visibility: "PUBLIC",
+      createdAt: ts,
+    })
+  );
+
+  // Group polls: create, vote own UID only, block spoofing another voter or out-of-range index
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_rich").collection("polls").doc("poll_1").set({
+      groupId: "grp_rich",
+      userId: ALICE_UID,
+      authorName: "Alice",
+      question: "Simba vs Yanga — nani anashinda?",
+      options: ["Simba", "Yanga", "Sare"],
+      votesByUser: {},
+      visibility: "PUBLIC",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(bobDb.collection("groups").doc("grp_rich").collection("polls").where("visibility", "==", "PUBLIC").get());
+  await assertSucceeds(
+    bobDb.collection("groups").doc("grp_rich").collection("polls").doc("poll_1").update({
+      votesByUser: { [BOB_UID]: 0 },
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Cannot vote with out-of-range index
+  await assertFails(
+    aliceDb.collection("groups").doc("grp_rich").collection("polls").doc("poll_1").update({
+      votesByUser: { [BOB_UID]: 0, [ALICE_UID]: 9 },
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  // Cannot spoof someone else's vote
+  await assertFails(
+    aliceDb.collection("groups").doc("grp_rich").collection("polls").doc("poll_1").update({
+      votesByUser: { [BOB_UID]: 2 },
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertFails(bobDb.collection("groups").doc("grp_rich").collection("polls").doc("poll_1").delete());
+  await assertSucceeds(aliceDb.collection("groups").doc("grp_rich").collection("polls").doc("poll_1").delete());
+});
+
+test("WhatsApp-style group slip pinning, SLIP messages, replies, and reactions", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_wa").set(
+      sampleGroup(ALICE_UID, { inviteCode: "ODDS-WA24" })
+    )
+  );
+  // Bob joins
+  await assertSucceeds(
+    bobDb.collection("groups").doc("grp_wa").update({
+      memberUids: [ALICE_UID, BOB_UID],
+      membersCount: 2,
+      updatedAt: new Date(Date.now() - 1500),
+    })
+  );
+
+  // Member Bob can pin a mkeka to the group header
+  await assertSucceeds(
+    bobDb.collection("groups").doc("grp_wa").update({
+      pinnedSlipId: "slip_99",
+      pinnedSlipTitle: "Mkeka wa Over 2.5",
+      pinnedSlipOdds: "9.40",
+      pinnedSlipCode: "BP-9900",
+      pinnedByName: "Bob",
+      pinnedNote: "",
+      updatedAt: new Date(Date.now() - 1200),
+    })
+  );
+
+  // Bob shares a SLIP message with tipTag and reply quote
+  await assertSucceeds(
+    bobDb.collection("groups").doc("grp_wa").collection("messages").doc("sm_1").set({
+      groupId: "grp_wa",
+      userId: BOB_UID,
+      authorName: "Bob",
+      text: "Huu hapa mkeka wa moto leo!",
+      slipRefId: "slip_99",
+      slipRefTitle: "Mkeka wa Over 2.5",
+      messageType: "SLIP",
+      tipTag: "Moto",
+      replyToMessageId: "sm_0",
+      replyToAuthor: "Alice",
+      replyToText: "Leta tips za leo",
+      reactionsByUser: {},
+      visibility: "PUBLIC",
+      createdAt: ts,
+    })
+  );
+
+  // Alice adds her own emoji reaction
+  await assertSucceeds(
+    aliceDb.collection("groups").doc("grp_wa").collection("messages").doc("sm_1").update({
+      reactionsByUser: { [ALICE_UID]: "🔥" },
+    })
+  );
+
+  // Alice cannot overwrite Bob's reaction
+  await assertFails(
+    aliceDb.collection("groups").doc("grp_wa").collection("messages").doc("sm_1").update({
+      reactionsByUser: { [ALICE_UID]: "🔥", [BOB_UID]: "😂" },
+    })
+  );
+
+  // Alice cannot mutate message text via update
+  await assertFails(
+    aliceDb.collection("groups").doc("grp_wa").collection("messages").doc("sm_1").update({
+      text: "Edited",
+    })
+  );
+
+  // Invalid SLIP message without slipRefId rejected
+  await assertFails(
+    bobDb.collection("groups").doc("grp_wa").collection("messages").doc("sm_bad").set({
+      groupId: "grp_wa",
+      userId: BOB_UID,
+      authorName: "Bob",
+      text: "Bad slip",
+      slipRefId: "",
+      slipRefTitle: "",
+      messageType: "SLIP",
+      visibility: "PUBLIC",
+      createdAt: ts,
+    })
+  );
+});
+
+
+

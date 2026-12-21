@@ -23,11 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -82,140 +82,133 @@ fun MikekaProfileScreen(
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ObsidianBg)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MidnightSurface)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.profileTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                MikekaLanguagePill(
+                    language = state.appLanguage,
+                    onToggle = onToggleLanguage
+                )
+            }
+            HorizontalDivider(color = BubbleBorder, thickness = 1.dp)
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .widthIn(max = 680.dp)
+                .align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(bottom = 104.dp)
         ) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Person,
-                        contentDescription = null,
-                        tint = PitchEmerald
-                    )
-                    Text(
-                        text = strings.profileTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
+            // Social Profile Header
             item {
                 val activeName = state.displayName
                 val bioText = state.profile?.bio?.ifBlank { strings.tagline } ?: strings.tagline
 
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = ElevatedBubble,
-                    border = BorderStroke(1.dp, PitchEmerald.copy(alpha = 0.45f))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(PitchEmeraldContainer),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .clip(CircleShape)
-                                    .background(PitchEmeraldContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = activeName.take(2).uppercase(),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = PitchEmerald,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = activeName,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (state.fallbackEmail.isNotBlank()) {
-                                    Text(
-                                        text = state.fallbackEmail,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ElectricCyan
-                                    )
-                                }
-                                Text(
-                                    text = bioText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = strings.cloudActiveLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PitchEmerald
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ProfileStatBox(
-                                label = strings.statsMikeka,
-                                value = state.mySlipsCount.toString(),
-                                accent = PitchEmerald,
-                                modifier = Modifier.weight(1f)
-                            )
-                            ProfileStatBox(
-                                label = strings.statsGroups,
-                                value = state.myGroups.size.toString(),
-                                accent = ElectricCyan,
-                                modifier = Modifier.weight(1f)
-                            )
-                            ProfileStatBox(
-                                label = strings.statsWon,
-                                value = state.myWonSlipsCount.toString(),
-                                accent = AmberGold,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = { showEditDialog = true },
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, PitchEmerald),
-                            modifier = Modifier.fillMaxWidth().testTag("edit_profile_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = null,
-                                tint = PitchEmerald,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.size(6.dp))
                             Text(
-                                text = strings.editProfile,
+                                text = activeName.take(2).uppercase(),
+                                style = MaterialTheme.typography.titleLarge,
                                 color = PitchEmerald,
                                 fontWeight = FontWeight.Bold
                             )
                         }
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            ProfileStatColumn(strings.statsMikeka, state.mySlipsCount.toString(), MaterialTheme.colorScheme.onSurface)
+                            ProfileStatColumn(strings.statsGroups, state.myGroups.size.toString(), ElectricCyan)
+                            ProfileStatColumn(strings.statsWon, state.myWonSlipsCount.toString(), PitchEmerald)
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = activeName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (state.fallbackEmail.isNotBlank()) {
+                            Text(
+                                text = state.fallbackEmail,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = bioText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = strings.cloudActiveLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PitchEmerald
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { showEditDialog = true },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BubbleBorder),
+                        modifier = Modifier.fillMaxWidth().testTag("edit_profile_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = strings.editProfile,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
+                HorizontalDivider(color = BubbleBorder, thickness = 1.dp)
 
                 if (showEditDialog) {
                     EditMikekaProfileDialog(
@@ -231,129 +224,118 @@ fun MikekaProfileScreen(
                 }
             }
 
-            // Language Switcher Card (SW | EN)
+            // Language Row
             item {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = ElevatedBubble,
-                    border = BorderStroke(1.dp, BubbleBorder)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleLanguage() }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Language,
-                                contentDescription = null,
-                                tint = ElectricCyan
-                            )
-                            Column {
-                                Text(
-                                    text = strings.languageLabel,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (state.appLanguage == AppLanguage.SW) "Kiswahili" else "English",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PitchEmerald
-                                )
-                            }
-                        }
-                        MikekaLanguagePill(
-                            language = state.appLanguage,
-                            onToggle = onToggleLanguage
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = null,
+                            tint = ElectricCyan
+                        )
+                        Text(
+                            text = strings.languageLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                    Text(
+                        text = if (state.appLanguage == AppLanguage.SW) "Kiswahili" else "English",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PitchEmerald
+                    )
                 }
+                HorizontalDivider(color = BubbleBorder, thickness = 1.dp)
             }
 
             // Favorite Teams
             item {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = ElevatedBubble,
-                    border = BorderStroke(1.dp, BubbleBorder)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                tint = AmberGold
-                            )
-                            Text(
-                                text = strings.favoriteTeamsTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val allClubs = (PopularTeams + state.favoriteTeams).distinct()
-                            allClubs.forEach { club ->
-                                val selected = state.favoriteTeams.any { it.equals(club, ignoreCase = true) }
-                                Surface(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { onToggleFavoriteTeam(club) },
-                                    shape = RoundedCornerShape(50),
-                                    color = if (selected) AmberGold.copy(alpha = 0.22f) else MidnightSurface,
-                                    border = BorderStroke(1.dp, if (selected) AmberGold else BubbleBorder)
-                                ) {
-                                    Text(
-                                        text = if (selected) "★ $club" else club,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) AmberGold else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
-                                }
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = AmberGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.favoriteTeamsTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val allClubs = (PopularTeams + state.favoriteTeams).distinct()
+                        allClubs.forEach { club ->
+                            val selected = state.favoriteTeams.any { it.equals(club, ignoreCase = true) }
+                            Surface(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onToggleFavoriteTeam(club) },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) AmberGold.copy(alpha = 0.16f) else ElevatedBubble,
+                                border = BorderStroke(1.dp, if (selected) AmberGold else BubbleBorder)
+                            ) {
+                                Text(
+                                    text = if (selected) "★ $club" else club,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) AmberGold else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
                             }
                         }
                     }
                 }
+                HorizontalDivider(color = BubbleBorder, thickness = 1.dp)
             }
 
             // Sign Out
             item {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, LivePulseCoral.copy(alpha = 0.7f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("sign_out_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
-                        contentDescription = strings.signOutBtn,
-                        tint = LivePulseCoral,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(
-                        text = strings.signOutBtn,
-                        color = LivePulseCoral,
-                        fontWeight = FontWeight.Bold
-                    )
+                Box(modifier = Modifier.padding(16.dp)) {
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, LivePulseCoral.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sign_out_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = strings.signOutBtn,
+                            tint = LivePulseCoral,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = strings.signOutBtn,
+                            color = LivePulseCoral,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -361,30 +343,15 @@ fun MikekaProfileScreen(
 }
 
 @Composable
-private fun ProfileStatBox(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = MidnightSurface,
-        border = BorderStroke(1.dp, BubbleBorder)
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(text = value, style = OddsMonoStyle, color = accent)
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
+private fun ProfileStatColumn(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = value, style = OddsMonoStyle, fontWeight = FontWeight.Bold, color = color)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
     }
 }
 
@@ -426,6 +393,7 @@ private fun EditMikekaProfileDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(name, bio) },
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PitchEmerald,
                     contentColor = ObsidianBg

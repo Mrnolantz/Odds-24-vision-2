@@ -22,16 +22,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare debug keystore
+      - name: Prepare fixed debug keystore and print SHA-1
         run: |
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            echo "::error::Missing fixed debug.keystore.base64 (and debug.keystore) in repository. Do not generate a random keystore so SHA-1 stays consistent."
+            exit 1
           fi
+          echo "=== debug.keystore fingerprints ==="
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey \
+            -storepass android -keypass android | grep -E 'SHA1:|SHA256:'
 
       - name: Check or restore google-services.json
         env:
@@ -42,13 +43,17 @@ jobs:
               if printf '%s' "$GOOGLE_SERVICES_JSON" | grep -q '"project_info"'; then
                 printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
               else
-                printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
               fi
-              echo "Restored app/google-services.json from GitHub secret."
+              echo "Restored app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON."
             else
-              echo "::error::Missing app/google-services.json! Add it to app/google-services.json in this repo OR create a GitHub Actions secret named GOOGLE_SERVICES_JSON with its contents from Firebase Console (project gen-lang-client-0139397408)."
+              echo "::error::Missing app/google-services.json! Commit app/google-services.json OR add a GitHub Repository secret named GOOGLE_SERVICES_JSON (raw JSON or base64) from Firebase Console (project gen-lang-client-0139397408)."
               exit 1
             fi
+          fi
+          if ! grep -q '"project_info"' app/google-services.json; then
+            echo "::error::app/google-services.json does not look like valid Firebase JSON. Check your GOOGLE_SERVICES_JSON secret (raw JSON or valid base64)."
+            exit 1
           fi
 
       - name: Build Debug APK

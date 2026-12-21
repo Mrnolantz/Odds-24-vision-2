@@ -1,0 +1,67 @@
+name: Deploy ODDS 24 PWA
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    paths:
+      - "pwa/**"
+      - ".github/workflows/deploy-pwa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "odds24-pwa-pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy-pwa:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate firebase-config.js from optional GitHub Secrets
+        env:
+          FIREBASE_WEB_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+          FIREBASE_WEB_APP_ID: ${{ secrets.FIREBASE_WEB_APP_ID }}
+        run: |
+          if [ -n "$FIREBASE_WEB_API_KEY" ] && [ -n "$FIREBASE_WEB_APP_ID" ]; then
+            node -e '
+              const fs = require("fs");
+              const cfg = {
+                apiKey: process.env.FIREBASE_WEB_API_KEY,
+                authDomain: "gen-lang-client-0139397408.firebaseapp.com",
+                projectId: "gen-lang-client-0139397408",
+                storageBucket: "gen-lang-client-0139397408.firebasestorage.app",
+                messagingSenderId: "299589069367",
+                appId: process.env.FIREBASE_WEB_APP_ID
+              };
+              const dbId = "ai-studio-android-remixodd-2cfe1a7a-f4c2-4ed0-bc45-2f7f56c7a3cc";
+              fs.writeFileSync("pwa/firebase-config.js",
+                `export const firebaseConfig = ${JSON.stringify(cfg, null, 2)};\nexport const FIRESTORE_DATABASE_ID = ${JSON.stringify(dbId)};\n`
+              );
+            '
+            echo "Generated pwa/firebase-config.js from GitHub secrets."
+          else
+            echo "FIREBASE_WEB_API_KEY / FIREBASE_WEB_APP_ID not set; PWA will show its in-app setup form."
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload PWA folder artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "pwa"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

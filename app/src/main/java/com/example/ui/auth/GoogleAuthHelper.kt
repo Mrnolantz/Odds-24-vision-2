@@ -10,13 +10,14 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,93 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * Resolves `default_web_client_id` dynamically at runtime so builds without an
+ * OAuth web client in `google-services.json` still compile cleanly.
+ */
+fun resolveDefaultWebClientId(context: Context): String? {
+    return try {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (resId == 0) {
+            null
+        } else {
+            context.getString(resId).takeIf { it.isNotBlank() }
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+fun hasGoogleSignInConfig(context: Context): Boolean = resolveDefaultWebClientId(context) != null
+
+fun signInWithEmailPassword(
+    email: String,
+    password: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope,
+    emailDisabledMessage: String = "Email/Password haijawashwa kwenye Firebase Console (Authentication > Sign-in method)."
+) {
+    scope.launch {
+        try {
+            Firebase.auth.signInWithEmailAndPassword(email.trim(), password).await()
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthException) {
+            Log.e("Auth", "Email sign-in failed: ${e.errorCode}", e)
+            val message = when (e.errorCode) {
+                "ERROR_OPERATION_NOT_ALLOWED" -> emailDisabledMessage
+                else -> e.localizedMessage ?: "Imeshindwa kuingia. Hakikisha email na password ni sahihi."
+            }
+            onAuthError(message)
+        } catch (e: Exception) {
+            Log.e("Auth", "Email sign-in failed", e)
+            onAuthError(e.localizedMessage ?: "Imeshindwa kuingia.")
+        }
+    }
+}
+
+fun registerWithEmailPassword(
+    displayName: String,
+    email: String,
+    password: String,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope,
+    emailDisabledMessage: String = "Email/Password haijawashwa kwenye Firebase Console (Authentication > Sign-in method)."
+) {
+    scope.launch {
+        try {
+            val result = Firebase.auth.createUserWithEmailAndPassword(email.trim(), password).await()
+            val cleanName = displayName.trim().take(60)
+            if (cleanName.isNotEmpty()) {
+                val updates = UserProfileChangeRequest.Builder()
+                    .setDisplayName(cleanName)
+                    .build()
+                result.user?.updateProfile(updates)?.await()
+            }
+            onAuthSuccess()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthException) {
+            Log.e("Auth", "Email registration failed: ${e.errorCode}", e)
+            val message = when (e.errorCode) {
+                "ERROR_OPERATION_NOT_ALLOWED" -> emailDisabledMessage
+                else -> e.localizedMessage ?: "Imeshindwa kutengeneza akaunti."
+            }
+            onAuthError(message)
+        } catch (e: Exception) {
+            Log.e("Auth", "Email registration failed", e)
+            onAuthError(e.localizedMessage ?: "Imeshindwa kutengeneza akaunti.")
+        }
+    }
 }
 
 fun attemptAutoSignIn(
@@ -46,9 +134,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -91,10 +177,8 @@ fun onGoogleSignInClicked(
         onAuthError("Imeshindwa kufungua orodha ya akaunti.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Usanidi wa akaunti haujakamilika: default_web_client_id haipo.")
+    val clientId = resolveDefaultWebClientId(context) ?: run {
+        onAuthError("Usanidi wa Google Sign-In haujakamilika (default_web_client_id haipo).")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
